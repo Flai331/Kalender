@@ -8,6 +8,7 @@ import '../widgets/category_picker.dart';
 import '../models/todo.dart';
 import '../models/calendar_event.dart';
 import '../services/departure_reminder_service.dart';
+import '../services/fahrtplaner.dart';
 import '../services/ics_service.dart';
 import '../services/listen_service.dart';
 import '../services/local_service.dart';
@@ -247,6 +248,28 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
     if (ok && mounted) Navigator.pop(context);
   }
 
+  /// Was die App wirklich gerechnet hat.
+  ///
+  /// Beim To-do gilt die Zahl nur fuer den Wecker: der Block in der
+  /// Wochenansicht und die Einplanung rechnen weiter mit den eingetragenen
+  /// Minuten. Das steht hier dabei, sonst wunderte man sich ueber einen
+  /// Wecker, der frueher klingelt, als der Block breit ist.
+  Widget _gerechneteZeile() {
+    final id = widget.todo?.id;
+    final g = id == null ? null : Fahrtplaner.fuer(id);
+    if (g == null) return const SizedBox.shrink();
+    final uhr = '${g.stand.hour.toString().padLeft(2, '0')}:'
+        '${g.stand.minute.toString().padLeft(2, '0')}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, left: 24),
+      child: Text(
+        'Gerechnet: ${g.minuten} Min. ${g.quelle.kurz} (Stand $uhr) — '
+        'danach weckt die App, der Block bleibt wie eingetragen.',
+        style: const TextStyle(color: AppColors.accent, fontSize: 12),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -312,7 +335,7 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
           _Field(
             controller: _addressCtrl,
             label: 'Adresse',
-            hint: 'Ort / Adresse (optional)...',
+            hint: 'Adresse oder Karten-Link (optional)...',
             prefixIcon: Icons.location_on_outlined,
           ),
           const SizedBox(height: 12),
@@ -321,6 +344,7 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
             minutes: _travelBefore,
             onChanged: (v) => setState(() => _travelBefore = v),
           ),
+          _gerechneteZeile(),
           const SizedBox(height: 8),
           _TravelTimePicker(
             label: 'Abfahrt',

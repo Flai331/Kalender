@@ -16,6 +16,7 @@ import '../models/vorlage.dart';
 import '../services/vorlagen_service.dart';
 import '../widgets/feedback_button.dart';
 import '../widgets/save_feedback.dart';
+import '../services/fahrtplaner.dart';
 import '../widgets/travel_time_picker.dart';
 import '../widgets/vorlagen_feld.dart';
 
@@ -247,6 +248,36 @@ class _EventEditScreenState extends State<EventEditScreen> {
     if (ok && mounted) Navigator.pop(context);
   }
 
+  /// Sagt, was die App wirklich gerechnet hat — und ob das hier gilt.
+  ///
+  /// Ohne diese Zeile stuende oben „20min" und der Wecker klingelte nach 23:
+  /// der Benutzer saehe eine Zahl, die nicht die ist, nach der er geweckt
+  /// wird.
+  Widget _gerechneteZeile() {
+    final id = widget.event?.id;
+    final g = id == null ? null : Fahrtplaner.fuer(id);
+    if (g == null) return const SizedBox.shrink();
+    final uhr = '${g.stand.hour.toString().padLeft(2, '0')}:'
+        '${g.stand.minute.toString().padLeft(2, '0')}';
+    // Ein ausdrueckliches „Keine" sticht die gerechnete Zahl — dann darf
+    // hier nicht stehen, sie gelte.
+    final gilt = _travelBefore != 0;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, left: 24),
+      child: Text(
+        gilt
+            ? 'Gerechnet: ${g.minuten} Min. ${g.quelle.kurz} '
+                '(Stand $uhr) — gilt statt der Zahl oben.'
+            : 'Gerechnet wären ${g.minuten} Min. ${g.quelle.kurz}, '
+                'aber hier steht ausdrücklich „Keine".',
+        style: TextStyle(
+          color: gilt ? AppColors.accent : AppColors.textSecondary,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -301,7 +332,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
           _Field(
             controller: _addressCtrl,
             label: 'Adresse',
-            hint: 'Ort / Adresse (optional)...',
+            hint: 'Adresse oder Karten-Link (optional)...',
             prefixIcon: Icons.location_on_outlined,
           ),
           if (_placeGroups.isNotEmpty) ...[
@@ -315,6 +346,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
             inherited: _inherited.before,
             onChanged: (v) => setState(() => _travelBefore = v),
           ),
+          _gerechneteZeile(),
           const SizedBox(height: 8),
           TravelTimePicker(
             label: 'Abfahrt',

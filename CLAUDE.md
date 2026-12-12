@@ -173,6 +173,13 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Die erste Benachrichtigung kommt, die zweite nicht | `show()` braucht kein Gson, `zonedSchedule` schon. Der Unterschied ist nicht „sofort gegen später", sondern „ohne gegen mit Ablage" | Immer beides prüfen: eine sofortige **und** eine geplante Meldung. Nur die geplante sagt etwas aus |
 | „Wecker insgesamt gestellt: 0", ohne dass je ein Fehler kam | `pendingNotificationRequests()` liest dieselbe Gson-Ablage, in die das Stellen schreibt. Der Lesefehler sah aus wie eine leere Liste | `geplanteKennungen()` gibt `Set<int>?`; `null` heißt **nicht feststellbar** und wird im Bericht so genannt |
 | Gebundenes To-do springt zurück, nachdem man es von Hand danebengezogen hat | Es hat keinen Gastgeber mehr — genau das ist das Zeichen zum Neusuchen | Gewollt. Soll es stehen bleiben, muss es **fest** sein; feste To-dos fasst die App nie an |
+| Der Name aus einem `geo:`-Link kommt nie an | Beim Abschneiden der Satzzeichen am Linkende fiel die **schließende Klammer** mit weg — genau dort steht bei `geo:…?q=…(Brandenburger Tor)` der Name | Eine Klammer nur abschneiden, wenn sie keine offene schließt |
+| Der Link zeigt auf den Kartenausschnitt statt auf den Ort | `@lat,lon` ist die Mitte des Bildes; bei gedrehtem Blick steht sie woanders als die Nadel | Die Nadel `!8m2!3d..!4d..` schlägt `@`; von mehreren `!3d..!4d..`-Paaren zählt das letzte |
+| Der Google-Schlüssel steht in der Sicherungsdatei | `BackupService._settings()` schreibt **jeden** Pref-Schlüssel außer `_internal` hinein | Geheimnisse gehören in `flutter_secure_storage`, nie in SharedPreferences |
+| Die Wohnadresse steht im Fehlerbericht | Ein `catch`, das die ganze Anfrage mitprotokolliert, schreibt die Koordinaten mit | `FahrtService` protokolliert nur Statuscode und Fehlertyp |
+| Google antwortet mit einem Fehler statt mit einer Route | `departureTime` **muss** in der Zukunft liegen | `abfahrtFuerGoogle()` lässt eine vergangene Abfahrt weg; Google rechnet dann mit „jetzt" |
+| Ein ausdrückliches „Keine" bekommt plötzlich doch einen Wecker | Die gerechnete Fahrzeit stand über **allem** Eingestellten, auch über der 0 | `_firstOrNull` trennt „keine Zeit" von „keine Angabe"; `plan()` setzt bei aufgelösten Terminen nichts mehr ein |
+| Das Standort-Symbol leuchtet bei jeder Kleinigkeit auf | `aktualisieren()` holte den Standort, bevor es wusste, ob es etwas zu rechnen gibt | Erst `kandidaten()`, dann der Standort |
 
 
 ## Was im Terminblock steht (`event_block.dart`)
@@ -827,6 +834,140 @@ Liste der gestellten Wecker wurde nicht einmal geschrieben, und ein einziger
 kaputter Termin ließ den ganzen Wecker verstummen. Vermerkt wird nur, was
 wirklich steht (`weise != garnicht`) — sonst gilt beim nächsten Durchgang als
 „schon gestellt", was nie stand, und bekommt nie wieder einen Versuch.
+
+## Fahrzeit vom jetzigen Standort (`services/fahrtplaner.dart`, `fahrt_service.dart`, `zielsuche.dart`, `kartenlink.dart`)
+
+Steht am Termin eine Adresse **oder ein geteilter Karten-Link**, rechnet die
+App beim Stellen der Wecker den Weg vom jetzigen Standort und nimmt diese
+Zahl statt der eingestellten Minuten. Vier Schichten, jede für sich prüfbar:
+
+| Datei | Aufgabe | Netz? |
+|---|---|---|
+| `kartenlink.dart` | Text → Koordinaten / Kurzlink / Suchtext | nein |
+| `zielsuche.dart` | Kurzlink folgen, sonst Geocoder → `Ziel` | ja |
+| `fahrt_service.dart` | zwei Punkte → `Fahrzeit` mit Herkunft | ja |
+| `fahrtplaner.dart` | **ob** überhaupt gerechnet wird, und merken | – |
+
+### Was aus einem Link gelesen wird (`Kartenlink.lesen`)
+
+Die Nadel `!8m2!3d<lat>!4d<lon>` **schlägt** `@lat,lon`: `@` ist der
+Kartenausschnitt, nicht das Ziel — bei einem gedrehten Blick steht die Mitte
+woanders als der Ort. Von mehreren `!3d..!4d..`-Paaren zählt das **letzte**
+(bei einer Route das Ziel). Danach die Abfragefelder
+(`destination`, `query`, `daddr`, `q`, `ll`, `center`), `@lat,lon`,
+OSM-`#map=z/lat/lon`, Koordinaten im Pfad, `geo:lat,lon?q=…(Name)` und blanke
+Koordinaten. Kurzhosts (`maps.app.goo.gl`, `goo.gl`, `g.page`) tragen nichts
+in sich — sie gehen als `kurzlink` weiter.
+
+**Stolperstein:** beim Abschneiden von Satzzeichen am Linkende darf eine
+schließende Klammer nur weg, wenn sie keine offene schließt. Bei
+`geo:…?q=…(Brandenburger Tor)` steckt genau dort der Name.
+
+### Den Kurzlink auflösen (`Zielsuche`)
+
+`http.Request(...)..followRedirects = false` und den `location`-Kopf lesen —
+höchstens 5 Sprünge, dann „Der Link führt im Kreis." Kommt kein `location`,
+wird der Körper nach einer Maps-Adresse durchsucht (Google antwortet
+manchmal mit einer Seite statt einer Weiterleitung). Erst wenn das alles
+nichts hergibt, geht der Text als Adresse an den Geocoder.
+
+### Woher die Minuten kommen (`FahrtService.rechnen`, wirft nie)
+
+1. **Google Routes v2** (`routes.googleapis.com/directions/v2:computeRoutes`,
+   `TRAFFIC_AWARE`) — **nur** mit einem selbst hinterlegten Schlüssel
+2. **OSRM** (`router.project-osrm.org`) — frei, ohne Schlüssel, ohne Verkehr
+3. **Gerechnet** — Luftlinie × 1.3, Tempo `18 + (85-18)·km/(km+18)`, plus
+   3 Grundminuten. Eine weiche Kurve statt Stufen: in der Stadt langsam, auf
+   der Langstrecke zügig, ohne Sprung bei einem Kilometer Unterschied
+
+Die Herkunft (`Fahrtquelle`) wandert **mit der Zahl mit**, bis in den Text
+der Meldung: „23 Min. Fahrt (geschätzt)" ist etwas anderes als „(mit
+Verkehr)", und um Viertel vor fünf will man den Unterschied sehen, ohne erst
+in die App zu gehen.
+
+**Kein Schlüssel steckt im Build.** Das Repo ist öffentlich, und ein
+Schlüssel im APK ließe sich auslesen. Googles eigene Empfehlung für
+Web-Service-Aufrufe ist IP-Beschränkung oder ein Proxy — ein Handy hat keine
+feste IP, und einen Server gibt es hier bewusst nicht. Darum: der Benutzer
+trägt in den Einstellungen seinen eigenen Schlüssel ein, er liegt in
+`flutter_secure_storage` (`google_routes_key`), **nicht** in
+SharedPreferences — `BackupService._settings()` schreibt jeden Pref-Schlüssel
+in die Sicherungsdatei, und die liegt im Klartext auf dem Gerät. Ohne
+Schlüssel läuft alles weiter, nur eben ohne Stau.
+
+`FahrtService` protokolliert **nie** Koordinaten — nur Statuscode und
+Fehlertyp. Sonst stünde die Wohnadresse im Fehlerbericht.
+
+### Wann wirklich gerechnet wird (`Fahrtplaner`)
+
+`scheduleAll()` läuft nach **jeder** Änderung, auch beim Verschieben eines
+Blocks mit dem Finger. Würde dabei jedes Mal eine Route gerechnet, liefe das
+Handy heiß und der freie Dienst wäre zu Recht verstimmt. Darum entscheidet
+`Fahrtplaner` erst, **ob**:
+
+- `kandidaten()` — nur was in den nächsten **24 Stunden** ansteht (kürzer als
+  der Wecker-Horizont von 7 Tagen: die Verkehrslage von heute sagt nichts
+  über nächsten Dienstag), mit Ziel, nicht ganztägig, nicht „nur zur Info",
+  nicht erledigt; das Nächste zuerst
+- `giltNoch()` — das Gemerkte taugt noch, solange Ziel und Standort dieselben
+  sind (≤ 500 m) und die Zahl nicht zu alt ist
+- `haltbarkeit()` — Google 45 Min. (sein ganzer Wert ist der Verkehr von
+  jetzt), OSM 6 Std., **geschätzt nur 15 Min.**: die entstand, weil gerade
+  kein Dienst antwortete, und soll sich selbst ersetzen
+- höchstens 8 Routen je Durchgang
+- **Ohne Kandidaten wird gar nicht erst nach dem Standort gefragt** — sonst
+  leuchtet bei jeder Kleinigkeit das Standort-Symbol auf
+- Adresse → Koordinaten wird dauerhaft gemerkt (`fahrzeit_orte`): eine
+  Adresse bleibt, wo sie ist
+
+`aktualisieren()` wirft nie — eine Fahrzeit, die nicht kommt, darf den Wecker
+nicht aufhalten. Ohne Standort bleibt es bei den eingestellten Minuten.
+
+### Wo die Zahl ankommt
+
+`TravelService.resolve()` zieht sie aus `Fahrtplaner.fuer(id)` — **synchron**,
+weil `resolve` in `build()` läuft. Darum füllt `Fahrtplaner.aktualisieren()`
+den Speicher **vorher**, und `main()` ruft `Fahrtplaner.load()` neben
+`TravelService.load()`. Die Wochenansicht hört auf `Fahrtplaner.revision`:
+die Termine selbst haben sich nicht geändert, der Stream meldet also nichts.
+
+**Ein ausdrückliches „Keine" (0) sticht die gerechnete Zahl.** Wer am Termin
+auf 0 stellt, sagt „da fahre ich nicht hin" — eine gerechnete Zahl wäre dort
+eine Antwort auf eine Frage, die niemand gestellt hat. In `resolve` trennt
+`_firstOrNull` dafür „keine Zeit" von „keine Angabe".
+
+In `DepartureReminderService.plan()` gilt dasselbe, aber andersherum
+begründet: Termine kommen **aufgelöst** an, ihre 0 ist also schon das
+ausdrückliche „Keine" — darum wird dort nichts mehr eingesetzt
+(`gerechnetEinsetzen: false`). To-dos kennen den Unterschied nicht, ihre 0
+heißt „nichts eingetragen" — dort darf die gerechnete Zahl überhaupt erst
+eine Meldung entstehen lassen (`gerechnetEinsetzen: true`).
+
+### Bekannte Grenze
+
+Beim **To-do** gilt die gerechnete Zahl nur für den Wecker. Der Block in der
+Wochenansicht und die Einplanung rechnen weiter mit `travelMinutesBefore`:
+dort hängt Geometrie dran (passt das To-do in den Termin, wohin beim
+Verschieben), und eine Zahl, die sich zwischen zwei Durchgängen ändert,
+ließe Blöcke springen. Das Formular sagt es darum dazu.
+
+### Einstellungen und Sicherung
+
+Abschnitt *Fahrzeit vom Standort*: Schalter (Vorgabe **an**), das Feld für
+den Google-Schlüssel (verdeckt) und *Gerechnete Zeiten vergessen*. Jede der
+drei Aktionen stößt `scheduleAll()` an — sonst stünde der Schalter auf „an"
+und die Wecker noch auf den alten Minuten. `setAn(false)` wirft das Gemerkte
+**sofort** weg, sonst wäre der Schalter eine Lüge.
+
+`fahrzeit_gemerkt` und `fahrzeit_orte` stehen in `BackupService._internal`:
+die Zahlen hängen am Standort von gerade eben und wären auf einem anderen
+Gerät, an einem anderen Tag, schlicht falsch. Der **Schalter** wandert mit,
+die Zahlen nicht. Nach dem Einspielen ruft `restore` `vergessen()`.
+
+Tests: `test/kartenlink_test.dart`, `test/zielsuche_test.dart`,
+`test/fahrt_service_test.dart`, `test/fahrtplaner_test.dart`, dazu die
+Gruppen *Die gerechnete Fahrzeit in der Kette* in `travel_times_test.dart`
+und *Die gerechnete Fahrzeit* in `abfahrt_test.dart`.
 
 ## Imports week_screen.dart
 ```dart

@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kalender/models/calendar_event.dart';
 import 'package:kalender/models/travel_times.dart';
+import 'package:kalender/services/fahrt_service.dart';
+import 'package:kalender/services/fahrtplaner.dart';
+import 'package:kalender/services/geo_service.dart';
 import 'package:kalender/services/travel_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,8 +17,18 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     TravelService.resetForTesting();
+    Fahrtplaner.resetForTesting();
     await TravelService.load();
   });
+
+  Gemerkt gerechnet(int minuten) => (
+        minuten: minuten,
+        quelle: Fahrtquelle.google,
+        stand: DateTime(2026, 11, 18, 9),
+        von: const GeoPoint(53.55, 9.99),
+        nach: const GeoPoint(53.56, 10.01),
+        adresse: 'Rathausmarkt 1',
+      );
 
   CalendarEvent eigener({int? before, int? after}) => CalendarEvent(
         id: 'e1',
@@ -252,6 +265,53 @@ void main() {
       });
 
       expect(TravelService.resolve(ohne).travelMinutesBefore, 15);
+    });
+  });
+
+  group('Die gerechnete Fahrzeit in der Kette', () {
+    test('sticht die eingestellte Zahl', () async {
+      // Sie ist die einzige, die den wirklichen Weg kennt.
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
+      expect(TravelService.resolve(eigener(before: 30)).travelMinutesBefore,
+          23);
+    });
+
+    test('füllt die Lücke, wo nichts eingestellt ist', () {
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
+      expect(TravelService.resolve(eigener()).travelMinutesBefore, 23);
+    });
+
+    test('ein ausdrückliches „Keine" sticht sie zurück', () {
+      // Wer am Termin auf 0 stellt, sagt „da fahre ich nicht hin" — eine
+      // gerechnete Zahl waere dort eine Antwort auf eine Frage, die
+      // niemand gestellt hat.
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
+      expect(TravelService.resolve(eigener(before: 0)).travelMinutesBefore, 0);
+    });
+
+    test('„Keine" im Kalender gilt auch fuer die gerechnete Zahl', () async {
+      await TravelService.setCalendarTimes(
+          TravelService.ownCalendarId, const TravelTimes(before: 0));
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
+      expect(TravelService.resolve(eigener()).travelMinutesBefore, 0);
+    });
+
+    test('nur zur Info bleibt ohne Fahrzeit', () {
+      Fahrtplaner.resetForTesting(zeiten: {'info': gerechnet(23)});
+      final e = CalendarEvent(
+        id: 'info',
+        title: 'Geburtstag',
+        startTime: DateTime(2026, 11, 18, 10),
+        endTime: DateTime(2026, 11, 18, 11),
+        infoOnly: true,
+      );
+      expect(TravelService.resolve(e).travelMinutesBefore, 0);
+    });
+
+    test('die Abfahrt bleibt eingestellt', () {
+      // Wohin man danach faehrt, weiss die App nicht.
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
+      expect(TravelService.resolve(eigener(after: 10)).travelMinutesAfter, 10);
     });
   });
 }

@@ -4,6 +4,7 @@ import '../app_colors.dart';
 import '../models/place.dart';
 import '../services/geo_service.dart';
 import '../services/place_service.dart';
+import '../services/zielsuche.dart';
 import '../widgets/save_feedback.dart';
 import 'places_screen.dart' show wochentagKurz;
 
@@ -93,16 +94,28 @@ class _PlaceEditScreenState extends State<PlaceEditScreen> {
 
   // ── Koordinaten ─────────────────────────────────────────────────────────
 
+  /// Adresse **oder** Karten-Link zu Koordinaten.
+  ///
+  /// Ueber [Zielsuche], nicht ueber den Geocoder: aus der Karten-App kommt
+  /// beim Teilen ein Kurzlink, und darin stehen die Koordinaten oft schon
+  /// drin. Ihn erst in Worte zu uebersetzen, um die Worte dann wieder
+  /// nachzuschlagen, waere ein Umweg mit zwei Stellen zum Danebengreifen.
   Future<void> _adresseSuchen() async {
     setState(() => _sucht = true);
     try {
-      final punkt = await GeoService.lookupAddress(_adresse.text);
+      final ziel = await Zielsuche.suchen(_adresse.text);
       if (!mounted) return;
       setState(() {
-        _lat = punkt.latitude;
-        _lon = punkt.longitude;
+        _lat = ziel.punkt.latitude;
+        _lon = ziel.punkt.longitude;
+        // Der Link kennt oft den Namen des Ortes. Ihn hier einzusetzen
+        // spart das Abtippen — aber nur in ein leeres Feld, sonst
+        // ueberschriebe ein Link den selbst gewaehlten Namen.
+        if (_name.text.trim().isEmpty && (ziel.name?.isNotEmpty ?? false)) {
+          _name.text = ziel.name!;
+        }
       });
-      showInfoSnack(context, 'Koordinaten gefunden: $punkt');
+      showInfoSnack(context, 'Koordinaten gefunden: ${ziel.punkt}');
     } on GeoFehler catch (e) {
       if (mounted) showErrorSnack(context, e.nachricht);
     } finally {
@@ -320,8 +333,17 @@ class _PlaceEditScreenState extends State<PlaceEditScreen> {
                 _gruppenAuswahl(_gruppen),
                 const SizedBox(height: 24),
                 _abschnitt('Adresse'),
-                _feld(_adresse, 'Straße, Nummer, Ort',
+                _feld(_adresse, 'Adresse oder Karten-Link',
                     'Hauptstraße 1, 20095 Hamburg'),
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Ein geteilter Link aus Google Maps oder OpenStreetMap '
+                    'geht hier genauso.',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 _koordinatenZeile(),
                 const SizedBox(height: 24),
@@ -500,7 +522,7 @@ class _PlaceEditScreenState extends State<PlaceEditScreen> {
             TextButton.icon(
               icon: const Icon(Icons.search, size: 18),
               style: TextButton.styleFrom(foregroundColor: AppColors.primary),
-              label: const Text('Adresse suchen'),
+              label: const Text('Adresse oder Link suchen'),
               onPressed: _sucht ? null : _adresseSuchen,
             ),
             TextButton.icon(

@@ -1,0 +1,398 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/calendar_event.dart';
+import '../models/place.dart' show distanceKm;
+import '../models/todo.dart';
+import 'fahrt_service.dart';
+import 'feedback_service.dart';
+import 'geo_service.dart';
+import 'zielsuche.dart';
+
+/// Eine Fahrt, die bevorsteht: wohin, und wann es dort losgeht.
+typedef Fahrtziel = ({String id, String adresse, DateTime start});
+
+/// Eine gemerkte Fahrzeit — mit allem, was noetig ist, um zu entscheiden,
+/// ob sie noch gilt.
+///
+/// Ohne [von] waere nicht zu erkennen, dass die Zahl von zu Hause stammt
+/// und man inzwischen woanders steht. Ohne [adresse] bliebe eine alte Zahl
+/// am Termin kleben, nachdem das Ziel geaendert wurde.
+typedef Gemerkt = ({
+  int minuten,
+  Fahrtquelle quelle,
+  DateTime stand,
+  GeoPoint von,
+  GeoPoint nach,
+  String adresse,
+});
+
+/// Entscheidet, welche Fahrzeiten wirklich gerechnet werden — und merkt sie.
+///
+/// Der Grund, warum es diesen Dienst ueberhaupt gibt: `scheduleAll` laeuft
+/// nach **jeder** Aenderung an einem Termin, also auch beim Verschieben
+/// eines Blocks mit dem Finger. Wuerde dabei jedes Mal eine Route gerechnet,
+/// liefe das Handy heiss und der freie Dienst waere zu Recht verstimmt.
+///
+/// Darum: gerechnet wird nur, was bevorsteht, und nur, wenn die gemerkte
+/// Zahl nicht mehr taugt. Sie taugt nicht mehr, wenn sie zu alt ist, wenn
+/// man inzwischen woanders steht, oder wenn das Ziel ein anderes ist.
+class Fahrtplaner {
+  Fahrtplaner._();
+
+  /// Ob automatisch gerechnet wird.
+  static const String prefAn = 'fahrzeit_automatisch';
+
+  static const String prefZeiten = 'fahrzeit_gemerkt';
+  static const String prefOrte = 'fahrzeit_orte';
+
+  /// Wie weit voraus gerechnet wird.
+  ///
+  /// Kuerzer als der Horizont des Weckers (7 Tage): eine Fahrzeit fuer
+  /// naechsten Dienstag ist nichts wert, die Verkehrslage von heute erst
+  /// recht nicht. Der Wecker fuer uebermorgen steht darum weiter mit der
+  /// eingestellten Minutenzahl und wird genauer, sobald der Tag naeher ist.
+  static const Duration vorausschau = Duration(hours: 24);
+
+  /// Wie viele Routen hoechstens in einem Durchgang.
+  static const int hoechstens = 8;
+
+  /// Ab wie viel Metern Abstand die alte Zahl nicht mehr gilt.
+  static const double naheGenugKm = 0.5;
+
+  static Map<String, Gemerkt> _zeiten = {};
+  static Map<String, Ziel> _orte = {};
+  static bool _geladen = false;
+
+  /// Zaehlt bei jeder Aenderung hoch — die Wochenansicht zeichnet dann neu.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
+  /// Nur fuer Tests: statt wirklich eine Route zu rechnen.
+  @visibleForTesting
+  static Future<Fahrzeit> Function(
+      GeoPoint von, GeoPoint nach, DateTime? ab)? rechnenWeg;
+
+  /// Nur fuer Tests: statt wirklich den Standort zu holen.
+  @visibleForTesting
+  static Future<GeoPoint?> Function()? standortWeg;
+
+  /// Nur fuer Tests: statt wirklich eine Adresse aufzuloesen.
+  @visibleForTesting
+  static Future<Ziel?> Function(String adresse)? zielWeg;
+
+  // ── Laden und Speichern ─────────────────────────────────────────────────
+
+  static bool get istGeladen => _geladen;
+
+  static Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    _zeiten = _zeitenAus(prefs.getString(prefZeiten));
+    _orte = _orteAus(prefs.getString(prefOrte));
+    _geladen = true;
+    revision.value++;
+  }
+
+  @visibleForTesting
+  static void resetForTesting({
+    Map<String, Gemerkt>? zeiten,
+    Map<String, Ziel>? orte,
+  }) {
+    _zeiten = zeiten ?? {};
+    _orte = orte ?? {};
+    _geladen = true;
+    rechnenWeg = null;
+    standortWeg = null;
+    zielWeg = null;
+  }
+
+  /// Die gemerkte Fahrzeit zu einem Termin oder To-do. Ohne `await`, damit
+  /// [TravelService.resolve] sie in `build` benutzen kann.
+  static Gemerkt? fuer(String id) => _zeiten[id];
+
+  /// Alles Gemerkte auf einmal — fuer [DepartureReminderService.plan], das
+  /// rein gerechnet bleiben soll und darum nichts selbst nachschlaegt.
+  static Map<String, Gemerkt> alle() => Map.unmodifiable(_zeiten);
+
+  static Future<bool> istAn() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(prefAn) ?? true;
+  }
+
+  static Future<void> setAn(bool an) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(prefAn, an);
+    // Ausschalten heisst: zurueck zu den eingestellten Minuten, und zwar
+    // sofort. Bliebe das Gemerkte liegen, stuende weiter eine gerechnete
+    // Zahl am Termin, und der Schalter waere eine Luege.
+    if (!an) {
+      _zeiten = {};
+      await _sichern();
+      return;
+    }
+    revision.value++;
+  }
+
+  /// Wirft alles Gemerkte weg — fuer den Knopf „neu rechnen".
+  static Future<void> vergessen() async {
+    _zeiten = {};
+    await _sichern();
+  }
+
+  static Future<void> _sichern() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        prefZeiten,
+        jsonEncode(
+            _zeiten.map((k, v) => MapEntry(k, _gemerktNachJson(v)))));
+    await prefs.setString(prefOrte,
+        jsonEncode(_orte.map((k, v) => MapEntry(k, _zielNachJson(v)))));
+    revision.value++;
+  }
+
+  // ── Die Entscheidung, rein gerechnet ────────────────────────────────────
+
+  /// Wie lange eine Zahl aus dieser Quelle gilt.
+  ///
+  /// Eine geschaetzte haelt am kuerzesten: sie entstand, weil gerade kein
+  /// Dienst antwortete, und soll sich selbst ersetzen, sobald wieder einer
+  /// da ist. Eine von Google haelt auch nicht lange — ihr ganzer Wert ist
+  /// der Verkehr von jetzt.
+  static Duration haltbarkeit(Fahrtquelle quelle) => switch (quelle) {
+        Fahrtquelle.google => const Duration(minutes: 45),
+        Fahrtquelle.osm => const Duration(hours: 6),
+        Fahrtquelle.gerechnet => const Duration(minutes: 15),
+      };
+
+  /// Taugt das Gemerkte noch?
+  @visibleForTesting
+  static bool giltNoch(
+    Gemerkt? alt, {
+    required Fahrtziel fahrt,
+    required GeoPoint standort,
+    required DateTime now,
+  }) {
+    if (alt == null) return false;
+    if (alt.adresse != fahrt.adresse) return false;
+    if (now.difference(alt.stand) > haltbarkeit(alt.quelle)) return false;
+    final weg = distanceKm(standort.latitude, standort.longitude,
+        alt.von.latitude, alt.von.longitude);
+    return weg <= naheGenugKm;
+  }
+
+  /// Welche Fahrten ueberhaupt in Frage kommen: bevorstehend, mit Ziel.
+  @visibleForTesting
+  static List<Fahrtziel> kandidaten({
+    required List<CalendarEvent> events,
+    required List<Todo> todos,
+    required DateTime now,
+  }) {
+    final grenze = now.add(vorausschau);
+    final out = <Fahrtziel>[];
+
+    void nimm(String id, String? adresse, DateTime start) {
+      final ziel = adresse?.trim() ?? '';
+      if (ziel.isEmpty) return;
+      if (!start.isAfter(now) || start.isAfter(grenze)) return;
+      out.add((id: id, adresse: ziel, start: start));
+    }
+
+    for (final e in events) {
+      if (e.isAllDay || e.infoOnly) continue;
+      if (e.status == EventStatus.done) continue;
+      nimm(e.id, e.address, e.startTime);
+    }
+    for (final t in todos) {
+      if (t.status == TodoStatus.done || t.isCompleted) continue;
+      final tag = t.scheduledDate;
+      final std = t.scheduledStartHour;
+      if (tag == null || std == null) continue;
+      nimm(t.id, t.address,
+          DateTime(tag.year, tag.month, tag.day, std,
+              t.scheduledStartMinute ?? 0));
+    }
+
+    // Das Naechste zuerst: wenn die Zahl gedeckelt ist, soll sie dort
+    // landen, wo es gleich losgeht.
+    out.sort((a, b) => a.start.compareTo(b.start));
+    return out;
+  }
+
+  /// Was davon wirklich gerechnet werden muss.
+  @visibleForTesting
+  static List<Fahrtziel> offen({
+    required List<Fahrtziel> fahrten,
+    required GeoPoint standort,
+    required DateTime now,
+    int grenze = hoechstens,
+  }) =>
+      fahrten
+          .where((f) => !giltNoch(_zeiten[f.id],
+              fahrt: f, standort: standort, now: now))
+          .take(grenze)
+          .toList();
+
+  // ── Der Durchgang ───────────────────────────────────────────────────────
+
+  /// Frischt die Fahrzeiten auf. Wirft nie.
+  ///
+  /// Gibt zurueck, wie viele Routen wirklich gerechnet wurden — null, wenn
+  /// gar nichts versucht wurde (abgeschaltet, nichts zu tun, kein Standort).
+  static Future<int?> aktualisieren({
+    required List<CalendarEvent> events,
+    required List<Todo> todos,
+    required DateTime now,
+  }) async {
+    try {
+      if (!await istAn()) return null;
+      if (!_geladen) await load();
+
+      final fahrten = kandidaten(events: events, todos: todos, now: now);
+      if (fahrten.isEmpty) {
+        // Nichts vor: dann auch nicht nach dem Standort fragen. Sonst
+        // leuchtet bei jeder Kleinigkeit das Standort-Symbol auf.
+        return null;
+      }
+
+      final standort =
+          await (standortWeg ?? GeoService.currentPositionOrNull)();
+      if (standort == null) {
+        FeedbackService.log('Fahrzeit: kein Standort, bleibt bei den '
+            'eingestellten Minuten');
+        return null;
+      }
+
+      final zuTun = offen(fahrten: fahrten, standort: standort, now: now);
+      if (zuTun.isEmpty) return 0;
+
+      var gerechnet = 0;
+      for (final fahrt in zuTun) {
+        final ziel = await _ziel(fahrt.adresse);
+        if (ziel == null) continue;
+        final fahrzeit = await (rechnenWeg ?? _rechnen)(
+            standort, ziel.punkt, fahrt.start);
+        _zeiten[fahrt.id] = (
+          minuten: fahrzeit.minuten,
+          quelle: fahrzeit.quelle,
+          stand: fahrzeit.stand,
+          von: standort,
+          nach: ziel.punkt,
+          adresse: fahrt.adresse,
+        );
+        gerechnet++;
+      }
+
+      _aufraeumen(events: events, todos: todos);
+      await _sichern();
+      return gerechnet;
+    } catch (e) {
+      // Eine Fahrzeit, die nicht kommt, darf den Wecker nicht aufhalten.
+      FeedbackService.log('Fahrzeiten nicht aufgefrischt: ${e.runtimeType}');
+      return null;
+    }
+  }
+
+  static Future<Fahrzeit> _rechnen(
+          GeoPoint von, GeoPoint nach, DateTime? ab) =>
+      FahrtService.rechnen(von: von, nach: nach, abfahrt: ab);
+
+  /// Adresse zu Koordinaten — einmal, dann gemerkt.
+  ///
+  /// Eine Adresse bleibt, wo sie ist. Das jedes Mal nachzuschlagen waere
+  /// eine Anfrage fuer eine Antwort, die sich nie aendert.
+  static Future<Ziel?> _ziel(String adresse) async {
+    final da = _orte[adresse];
+    if (da != null) return da;
+    final neu = await (zielWeg ?? Zielsuche.suchenOderNull)(adresse);
+    if (neu == null) {
+      FeedbackService.log('Fahrzeit: Ziel nicht aufloesbar');
+      return null;
+    }
+    _orte[adresse] = neu;
+    return neu;
+  }
+
+  /// Gemerktes zu Terminen, die es nicht mehr gibt, fliegt raus.
+  static void _aufraeumen({
+    required List<CalendarEvent> events,
+    required List<Todo> todos,
+  }) {
+    final da = {...events.map((e) => e.id), ...todos.map((t) => t.id)};
+    _zeiten.removeWhere((id, _) => !da.contains(id));
+  }
+
+  // ── JSON ────────────────────────────────────────────────────────────────
+
+  static Map<String, dynamic> _gemerktNachJson(Gemerkt g) => {
+        'minuten': g.minuten,
+        'quelle': g.quelle.name,
+        'stand': g.stand.toIso8601String(),
+        'vonLat': g.von.latitude,
+        'vonLon': g.von.longitude,
+        'nachLat': g.nach.latitude,
+        'nachLon': g.nach.longitude,
+        'adresse': g.adresse,
+      };
+
+  static Map<String, Gemerkt> _zeitenAus(String? roh) {
+    final out = <String, Gemerkt>{};
+    _jedenEintrag(roh, (schluessel, karte) {
+      final stand = DateTime.tryParse('${karte['stand']}');
+      final minuten = (karte['minuten'] as num?)?.toInt();
+      if (stand == null || minuten == null) return;
+      final von = _punktAus(karte['vonLat'], karte['vonLon']);
+      final nach = _punktAus(karte['nachLat'], karte['nachLon']);
+      if (von == null || nach == null) return;
+      out[schluessel] = (
+        minuten: minuten,
+        quelle: Fahrtquelle.values.firstWhere(
+            (q) => q.name == karte['quelle'],
+            orElse: () => Fahrtquelle.gerechnet),
+        stand: stand,
+        von: von,
+        nach: nach,
+        adresse: '${karte['adresse'] ?? ''}',
+      );
+    });
+    return out;
+  }
+
+  static Map<String, dynamic> _zielNachJson(Ziel z) => {
+        'lat': z.punkt.latitude,
+        'lon': z.punkt.longitude,
+        'name': z.name,
+      };
+
+  static Map<String, Ziel> _orteAus(String? roh) {
+    final out = <String, Ziel>{};
+    _jedenEintrag(roh, (schluessel, karte) {
+      final punkt = _punktAus(karte['lat'], karte['lon']);
+      if (punkt == null) return;
+      out[schluessel] = (punkt: punkt, name: karte['name'] as String?);
+    });
+    return out;
+  }
+
+  static GeoPoint? _punktAus(Object? lat, Object? lon) {
+    if (lat is! num || lon is! num) return null;
+    return GeoPoint(lat.toDouble(), lon.toDouble());
+  }
+
+  /// Unlesbar Gespeichertes darf die App nicht aufhalten — es ist nur ein
+  /// Zwischenspeicher, er faellt beim naechsten Durchgang ohnehin neu an.
+  static void _jedenEintrag(
+      String? roh, void Function(String, Map<String, dynamic>) tu) {
+    if (roh == null || roh.isEmpty) return;
+    try {
+      final daten = jsonDecode(roh);
+      if (daten is! Map) return;
+      daten.forEach((schluessel, wert) {
+        if (wert is Map<String, dynamic>) tu('$schluessel', wert);
+      });
+    } catch (_) {
+      // nichts; leer ist besser als kaputt
+    }
+  }
+}

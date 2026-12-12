@@ -1,4 +1,6 @@
-﻿import 'package:file_picker/file_picker.dart';
+﻿import 'dart:async';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show Clipboard, ClipboardData, PlatformException;
@@ -14,6 +16,8 @@ import '../services/place_service.dart';
 import '../models/ics_source.dart';
 import '../services/backup_service.dart';
 import '../services/daylight_service.dart';
+import '../services/fahrt_service.dart';
+import '../services/fahrtplaner.dart';
 import '../services/feedback_service.dart';
 import '../services/ics_service.dart';
 import '../services/local_service.dart';
@@ -52,6 +56,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _abfahrtVorlauf = DepartureReminderService.defaultLeadMinutes;
   ReminderUrgency _abfahrtStufe = DepartureReminderService.defaultUrgency;
 
+  bool _fahrzeitAn = true;
+  bool _hatSchluessel = false;
+
   List<String> _blockingAllDayCats = ['vacation'];
   int _daylightSunrise = 6;
   int _daylightSunset = 20;
@@ -65,6 +72,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _ladeOrteZeile();
     _ladeVorlagenZeile();
     _ladeAbfahrt();
+    _ladeFahrzeit();
     // Echten versionCode holen, statt der beim Bauen eingetragenen Konstante.
     UpdateService.refreshInstalledBuild().then((_) {
       if (mounted) setState(() {});
@@ -409,6 +417,127 @@ class _SettingsScreenState extends State<SettingsScreen> {
         backgroundColor: AppColors.card,
         duration: Duration(seconds: 2),
       ));
+  }
+
+  // ── Fahrzeit vom Standort ─────────────────────────────────────────────────
+
+  Future<void> _ladeFahrzeit() async {
+    final an = await Fahrtplaner.istAn();
+    final schluessel = await FahrtService.hatSchluessel();
+    if (!mounted) return;
+    setState(() {
+      _fahrzeitAn = an;
+      _hatSchluessel = schluessel;
+    });
+  }
+
+  Future<void> _fahrzeitUmschalten(bool wert) async {
+    setState(() => _fahrzeitAn = wert);
+    await Fahrtplaner.setAn(wert);
+    // Gleich neu stellen, statt auf die naechste Aenderung zu warten:
+    // sonst stuende der Schalter auf „an" und die Wecker noch auf den
+    // alten Minuten.
+    unawaited(DepartureReminderService.scheduleAll());
+    if (!mounted) return;
+    _gespeichert();
+  }
+
+  /// Fragt den Google-Schluessel ab und legt ihn sicher ab.
+  ///
+  /// Das Feld ist verdeckt und der Text landet nirgends sonst: der
+  /// Schluessel gehoert nicht in die Sicherungsdatei, nicht ins Protokoll
+  /// und erst recht nicht ins fertige APK.
+  Future<void> _schluesselEingeben() async {
+    final ctrl = TextEditingController();
+    final wert = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.card,
+        title: const Text('Google-Schlüssel',
+            style: TextStyle(color: AppColors.textPrimary)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Ein eigener Schlüssel aus der Google Maps Platform. Damit '
+              'kommt die Fahrzeit mit der Verkehrslage von jetzt. Ohne ihn '
+              'rechnet die App über OpenStreetMap weiter — nur eben ohne '
+              'Stau.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              obscureText: true,
+              style: const TextStyle(color: AppColors.textPrimary),
+              decoration: const InputDecoration(
+                hintText: 'AIza…',
+                hintStyle: TextStyle(color: AppColors.textDisabled),
+                filled: true,
+                fillColor: AppColors.background,
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Abbrechen',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Speichern',
+                style: TextStyle(color: AppColors.primary)),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (wert == null || wert.isEmpty) return;
+    // Geht der Schluesselbund nicht auf, darf hier nicht „Gespeichert"
+    // stehen: der Benutzer wartete sonst auf Fahrzeiten mit Verkehr, die
+    // nie kommen.
+    if (!await _schluesselAblegen(wert)) return;
+    // Die alten Zahlen stammen aus der schwaecheren Quelle; mit Schluessel
+    // gibt es gleich bessere.
+    await Fahrtplaner.vergessen();
+    unawaited(DepartureReminderService.scheduleAll());
+    if (!mounted) return;
+    setState(() => _hatSchluessel = true);
+    _gespeichert();
+  }
+
+  Future<void> _schluesselLoeschen() async {
+    if (!await _schluesselAblegen(null)) return;
+    if (!mounted) return;
+    setState(() => _hatSchluessel = false);
+    _gespeichert();
+  }
+
+  /// Legt den Schluessel ab und sagt, ob es geklappt hat.
+  Future<bool> _schluesselAblegen(String? wert) async {
+    try {
+      await FahrtService.setSchluessel(wert);
+      return true;
+    } catch (e) {
+      FeedbackService.log('Schluessel nicht ablegbar: ${e.runtimeType}');
+      if (mounted) {
+        showErrorSnack(context,
+            'Der Schlüsselbund des Handys ließ sich nicht beschreiben.');
+      }
+      return false;
+    }
+  }
+
+  Future<void> _fahrzeitenVergessen() async {
+    await Fahrtplaner.vergessen();
+    unawaited(DepartureReminderService.scheduleAll());
+    if (!mounted) return;
+    showInfoSnack(context, 'Vergessen. Sie werden gerade neu gerechnet.');
   }
 
   Widget _abfahrtZeile(String titel, Widget auswahl) => Padding(
@@ -1238,6 +1367,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
               else
                 ..._sources.map((src) =>
                     _travelTile(src.id, src.name, Icons.cloud_outlined)),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Fahrzeit vom jetzigen Standort
+          _Section(
+            title: 'Fahrzeit vom Standort',
+            children: [
+              SwitchListTile(
+                secondary: const Icon(Icons.route_outlined,
+                    color: AppColors.primary, size: 22),
+                title: const Text('Anfahrt wirklich rechnen',
+                    style:
+                        TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+                subtitle: const Text(
+                    'Wo eine Adresse oder ein Karten-Link am Termin steht, '
+                    'rechnet die App beim Stellen der Wecker den Weg vom '
+                    'jetzigen Standort aus — und nimmt die Zahl statt der '
+                    'eingestellten Minuten.',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
+                value: _fahrzeitAn,
+                onChanged: _fahrzeitUmschalten,
+                activeThumbColor: AppColors.primary,
+              ),
+              if (_fahrzeitAn) ...[
+                _ActionTile(
+                  icon: Icons.key_outlined,
+                  iconColor:
+                      _hatSchluessel ? AppColors.primary : AppColors.accent,
+                  title: 'Google-Schlüssel',
+                  subtitle: _hatSchluessel
+                      ? 'Hinterlegt — Fahrzeit mit Verkehrslage'
+                      : 'Ohne: über OpenStreetMap, ohne Stau',
+                  actionLabel: _hatSchluessel ? 'Entfernen' : 'Eintragen',
+                  actionColor:
+                      _hatSchluessel ? AppColors.fixedTag : AppColors.primary,
+                  onAction: _hatSchluessel
+                      ? _schluesselLoeschen
+                      : _schluesselEingeben,
+                ),
+                _ActionTile(
+                  icon: Icons.refresh,
+                  iconColor: AppColors.accent,
+                  title: 'Gerechnete Zeiten vergessen',
+                  subtitle: 'Alles neu rechnen, statt das Gemerkte zu nehmen',
+                  actionLabel: 'Vergessen',
+                  actionColor: AppColors.accent,
+                  onAction: _fahrzeitenVergessen,
+                ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Text(
+                    'Gerechnet wird nur, was in den nächsten 24 Stunden '
+                    'ansteht, und nur, wenn sich seitdem etwas geändert hat. '
+                    'Ein ausdrückliches „Keine" am Termin bleibt „Keine".',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 16),

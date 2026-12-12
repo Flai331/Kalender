@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/calendar_event.dart';
 import '../models/travel_times.dart';
+import 'fahrtplaner.dart';
 
 /// An- und Abfahrtszeiten mit Vererbung.
 ///
@@ -169,6 +170,15 @@ class TravelService {
     return 0;
   }
 
+  /// Wie [_first], sagt aber „nichts eingestellt" statt 0 — der Unterschied
+  /// zwischen „keine Zeit" und „keine Angabe".
+  static int? _firstOrNull(List<int?> chain) {
+    for (final value in chain) {
+      if (value != null) return value;
+    }
+    return null;
+  }
+
   /// Die eingestellten Zeiten dieses Termins — ohne das Geerbte.
   /// Leer heisst: der Termin erbt vollstaendig.
   static TravelTimes ownTimesOf(CalendarEvent event) {
@@ -202,8 +212,17 @@ class TravelService {
     }
     final own = ownTimesOf(event);
     final inherited = inheritedFor(event);
+    final eingestellt = _firstOrNull([own.before, inherited.before]);
     return event.copyWith(
-      travelMinutesBefore: _first([own.before, inherited.before]),
+      // Die gerechnete Fahrzeit steht ueber der eingestellten Zahl — sie ist
+      // die einzige, die den wirklichen Weg kennt. Ein ausdrueckliches
+      // „Keine" sticht sie aber: wer auf 0 stellt, sagt „da fahre ich nicht
+      // hin", und dann ist jede gerechnete Zahl eine falsche Antwort auf
+      // eine Frage, die niemand gestellt hat.
+      travelMinutesBefore: eingestellt == 0
+          ? 0
+          : _first([Fahrtplaner.fuer(event.id)?.minuten, eingestellt]),
+      // Nur die Hinfahrt: wohin man danach faehrt, weiss die App nicht.
       travelMinutesAfter: _first([own.after, inherited.after]),
     );
   }

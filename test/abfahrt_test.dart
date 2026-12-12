@@ -5,6 +5,9 @@ import 'package:kalender/models/calendar_event.dart';
 import 'package:kalender/models/reminder_urgency.dart';
 import 'package:kalender/models/todo.dart';
 import 'package:kalender/services/departure_reminder_service.dart';
+import 'package:kalender/services/fahrt_service.dart';
+import 'package:kalender/services/fahrtplaner.dart';
+import 'package:kalender/services/geo_service.dart';
 import 'package:kalender/services/ics_service.dart';
 import 'package:kalender/services/reminder_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -60,18 +63,66 @@ void main() {
         createdAt: DateTime(2026, 11, 20),
       );
 
+  Gemerkt gemerkt(int minuten,
+          {Fahrtquelle quelle = Fahrtquelle.google}) =>
+      (
+        minuten: minuten,
+        quelle: quelle,
+        stand: jetzt,
+        von: const GeoPoint(53.55, 9.99),
+        nach: const GeoPoint(53.56, 10.01),
+        adresse: 'Rathausmarkt 1',
+      );
+
   List<Abfahrt> plane({
     List<CalendarEvent> events = const [],
     List<Todo> todos = const [],
     DateTime? now,
     int vorlauf = 5,
+    Map<String, Gemerkt> gerechnet = const {},
   }) =>
       DepartureReminderService.plan(
         events: events,
         todos: todos,
         now: now ?? jetzt,
         leadMinutes: vorlauf,
+        gerechnet: gerechnet,
       );
+
+  group('Die gerechnete Fahrzeit', () {
+    test('ein Todo ohne Minuten bekommt erst dadurch eine Meldung', () {
+      // Wer nur eine Adresse eingetragen und nie Minuten gesetzt hat,
+      // bekam bisher gar nichts.
+      final geplant = plane(
+          todos: [todo(fahrt: 0)], gerechnet: {'t1': gemerkt(25)});
+      expect(geplant, hasLength(1));
+      expect(geplant.single.fahrt, 25);
+      expect(geplant.single.quelle, Fahrtquelle.google);
+    });
+
+    test('sie sticht die am Todo eingetragenen Minuten', () {
+      final geplant = plane(
+          todos: [todo(fahrt: 15)], gerechnet: {'t1': gemerkt(25)});
+      expect(geplant.single.fahrt, 25);
+    });
+
+    test('ein Termin ohne Anfahrt bleibt ohne Meldung', () {
+      // Bei Terminen hat TravelService.resolve die gerechnete Zahl schon
+      // eingesetzt und ein ausdrueckliches „Keine" stehen lassen. Eine 0
+      // heisst dort wirklich: da faehrt man nicht hin.
+      final geplant =
+          plane(events: [termin(fahrt: 0)], gerechnet: {'e1': gemerkt(25)});
+      expect(geplant, isEmpty);
+    });
+
+    test('bei Terminen steht trotzdem die Herkunft dabei', () {
+      final geplant =
+          plane(events: [termin(fahrt: 23)], gerechnet: {'e1': gemerkt(23)});
+      expect(geplant.single.quelle, Fahrtquelle.google);
+      expect(DepartureReminderService.body(geplant.single),
+          contains('23 Min. Fahrt (mit Verkehr)'));
+    });
+  });
 
   group('Wann gemeldet wird', () {
     test('Vorlauf vor der Abfahrt, nicht vor dem Termin', () {
@@ -345,12 +396,13 @@ void main() {
       rutteln: true,
     );
 
-    Abfahrt eintrag(String id, {int stunde = 7}) => (
+    Abfahrt eintrag(String id, {int stunde = 7, Fahrtquelle? quelle}) => (
           id: id,
           titel: 'Termin $id',
           los: DateTime(2026, 11, 23, stunde, 40),
           start: DateTime(2026, 11, 23, stunde + 1, 0),
           fahrt: 20,
+          quelle: quelle,
           at: DateTime(2026, 11, 23, stunde, 35),
         );
 
@@ -503,7 +555,7 @@ void main() {
       expect(
           t,
           contains('heute 07:35 — Termin a '
-              '(Abfahrt 07:40, Termin 08:00): Wecker steht'));
+              '(Abfahrt 07:40, 20 Min., Termin 08:00): Wecker steht'));
     });
 
     test('lange Listen werden abgekuerzt', () {
@@ -567,7 +619,10 @@ void main() {
       ));
       expect(t, contains('davon beim Wecker: nicht feststellbar'));
       expect(t, contains('Wecker insgesamt gestellt: nicht feststellbar'));
-      expect(t, contains('Termin a (Abfahrt 07:40, Termin 08:00): unklar'));
+      expect(
+          t,
+          contains(
+              'Termin a (Abfahrt 07:40, 20 Min., Termin 08:00): unklar'));
       expect(t, isNot(contains('KEIN Wecker')),
           reason: 'wir wissen es nicht — behaupten duerfen wir es nicht');
       expect(t, contains('kann gar nicht sagen'));
@@ -575,6 +630,30 @@ void main() {
         DepartureReminderService.stehen(befund(gestelltUnbekannt: true)),
         isNull,
       );
+    });
+
+    test('woher die Fahrzeit kommt, steht in der Zeile', () {
+      // Eine geschaetzte Zahl darf nicht aussehen wie eine gemessene: wer
+      // das morgens um Viertel vor fuenf liest, soll sehen, worauf er
+      // sich gerade verlaesst.
+      final mit = text(steht(
+          geplant: [eintrag('a', quelle: Fahrtquelle.google)],
+          gestellt: {DepartureReminderService.notificationId('a')}));
+      expect(mit, contains('20 Min. mit Verkehr'));
+
+      final grob = text(steht(
+          geplant: [eintrag('a', quelle: Fahrtquelle.gerechnet)],
+          gestellt: {DepartureReminderService.notificationId('a')}));
+      expect(grob, contains('20 Min. geschätzt'));
+    });
+
+    test('ohne gerechnete Fahrzeit steht nur die Zahl da', () {
+      final t = text(steht(
+          geplant: [eintrag('a')],
+          gestellt: {DepartureReminderService.notificationId('a')}));
+      expect(t, contains('20 Min.,'));
+      expect(t, isNot(contains('geschätzt')));
+      expect(t, isNot(contains('mit Verkehr')));
     });
 
     test('Vorlauf, Stufe und Kanal stehen oben', () {

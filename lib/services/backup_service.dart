@@ -17,6 +17,7 @@ import '../models/vorlage.dart';
 import '../models/week_note.dart';
 import '../models/yearly_checklist.dart';
 import 'category_service.dart';
+import 'fahrtplaner.dart';
 import 'local_service.dart';
 import 'travel_service.dart';
 import 'listen_service.dart';
@@ -111,8 +112,11 @@ class BackupService {
   static const String _kennung = 'kalender';
 
   /// Einstellungen, die zum Geraet gehoeren und nicht zum Benutzer. Sie
-  /// wandern bewusst nicht mit: die Kennung des Geraets und die alten
-  /// Merkmale aus der Zeit mit Server, welche Tabellen schon geladen waren.
+  /// wandern bewusst nicht mit: die Kennung des Geraets, die alten
+  /// Merkmale aus der Zeit mit Server, welche Tabellen schon geladen waren,
+  /// und die gerechneten Fahrzeiten — die haengen am Standort von gerade
+  /// eben und waeren auf einem anderen Geraet, an einem anderen Tag,
+  /// schlicht falsch. Der Schalter dafuer wandert mit, die Zahlen nicht.
   static const Set<String> _internal = {
     'local_device_user_id',
     'local_seeded',
@@ -121,6 +125,8 @@ class BackupService {
     'local_seeded_notes',
     'local_seeded_categories',
     'app_categories',
+    Fahrtplaner.prefZeiten,
+    Fahrtplaner.prefOrte,
   };
 
   // ── Erstellen ─────────────────────────────────────────────────────────────
@@ -450,6 +456,10 @@ class BackupService {
     await CategoryService.load();
     await VorlagenService.neuLaden();
     await ListenService.neuLaden();
+    // Die gerechneten Fahrzeiten hingen an den alten Terminen. Nach einer
+    // Rueckspielung gibt es die zum Teil nicht mehr; sie fallen beim
+    // naechsten Durchgang ohnehin neu an.
+    await Fahrtplaner.vergessen();
   }
 
   // ── Einstellungen ─────────────────────────────────────────────────────────

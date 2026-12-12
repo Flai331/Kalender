@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/calendar_event.dart';
 import '../models/reminder_urgency.dart';
 import '../models/todo.dart';
+import 'fahrt_service.dart';
+import 'fahrtplaner.dart';
 import 'feedback_service.dart';
 import 'ics_service.dart';
 import 'local_service.dart';
@@ -21,6 +23,11 @@ typedef Abfahrt = ({
   DateTime los,
   DateTime start,
   int fahrt,
+
+  /// Woher die Fahrzeit stammt — null heisst: die eingestellte Zahl, nicht
+  /// gerechnet. Steht in der Meldung mit dabei, damit eine geschaetzte
+  /// Zahl nicht aussieht wie eine gemessene.
+  Fahrtquelle? quelle,
 
   /// Wann gemeldet wird: [los] minus Vorlauf.
   DateTime at,
@@ -214,6 +221,7 @@ class DepartureReminderService {
     required List<Todo> todos,
     required DateTime now,
     required int leadMinutes,
+    Map<String, Gemerkt> gerechnet = const {},
   }) {
     final grenze = now.add(_horizont);
     final out = <Abfahrt>[];
@@ -223,14 +231,25 @@ class DepartureReminderService {
       required String titel,
       required DateTime start,
       required int fahrt,
+      bool gerechnetEinsetzen = false,
     }) {
-      if (fahrt <= 0) return;
+      final gemerkt = gerechnet[id];
+      // Bei Terminen hat TravelService.resolve die gerechnete Zahl schon
+      // eingesetzt — und dabei ein ausdrueckliches „Keine" stehen lassen.
+      // Eine 0 heisst dort also wirklich „da faehrt man nicht hin", und
+      // sie hier zu ueberschreiben hiesse, den Benutzer zu uebergehen.
+      // To-dos kennen den Unterschied nicht: ihre 0 heisst „nichts
+      // eingetragen", und dann darf die gerechnete Zahl ueberhaupt erst
+      // eine Meldung entstehen lassen.
+      final dauer =
+          gerechnetEinsetzen ? (gemerkt?.minuten ?? fahrt) : fahrt;
+      if (dauer <= 0) return;
       if (start.isAfter(grenze)) return;
 
       // Ueber die Minuten statt mit Duration: in der Nacht der Zeitumstellung
       // haette eine abgezogene Dauer die falsche Uhrzeit.
       final los = DateTime(
-          start.year, start.month, start.day, start.hour, start.minute - fahrt);
+          start.year, start.month, start.day, start.hour, start.minute - dauer);
       // Wer schon haette losfahren muessen, dem hilft kein Hinweis mehr.
       if (!los.isAfter(now)) return;
 
@@ -247,7 +266,8 @@ class DepartureReminderService {
         titel: titel,
         los: los,
         start: start,
-        fahrt: fahrt,
+        fahrt: dauer,
+        quelle: gemerkt?.quelle,
         at: at
       ));
     }
@@ -276,6 +296,7 @@ class DepartureReminderService {
         start: DateTime(
             tag.year, tag.month, tag.day, std, t.scheduledStartMinute ?? 0),
         fahrt: t.travelMinutesBefore,
+        gerechnetEinsetzen: true,
       );
     }
 
@@ -291,8 +312,16 @@ class DepartureReminderService {
   /// Mit Uhrzeit statt „in 5 Minuten": eine Meldung kann liegen bleiben, und
   /// dann waere die Minutenangabe schlicht falsch. „Um 07:40 los" stimmt
   /// auch noch, wenn man erst spaeter hinsieht.
-  static String body(Abfahrt a) =>
-      'Um ${_hm(a.los)} los — ${a.fahrt} Min. Fahrt, Termin um ${_hm(a.start)}.';
+  ///
+  /// Die Herkunft steht dabei, sobald gerechnet wurde: „23 Min. Fahrt
+  /// (geschätzt)" ist etwas anderes als „23 Min. Fahrt (mit Verkehr)", und
+  /// um Viertel vor fünf will man den Unterschied sehen, ohne erst in die
+  /// App zu gehen.
+  static String body(Abfahrt a) {
+    final woher = a.quelle == null ? '' : ' (${a.quelle!.kurz})';
+    return 'Um ${_hm(a.los)} los — ${a.fahrt} Min. Fahrt$woher, '
+        'Termin um ${_hm(a.start)}.';
+  }
 
   // ── Stellen ──────────────────────────────────────────────────────────────
 
@@ -342,12 +371,26 @@ class DepartureReminderService {
       if (prefs.getBool(prefAn) ?? true) {
         final lead = prefs.getInt(prefLead) ?? defaultLeadMinutes;
         final stufe = _stufeAus(prefs);
+        final jetzt = DateTime.now();
+        final alleTermine = [
+          ...await LocalService.getAllEvents(),
+          ...await _icsTermine()
+        ];
+        final alleTodos = await LocalService.getAllTodos();
+
+        // Erst rechnen, dann planen: die Fahrzeit entscheidet, wann der
+        // Wecker klingelt. Wirft nie und laeuft nur, wo wirklich etwas
+        // bevorsteht — sonst leuchtet bei jeder Kleinigkeit das
+        // Standort-Symbol auf.
+        await Fahrtplaner.aktualisieren(
+            events: alleTermine, todos: alleTodos, now: jetzt);
+
         final termine = plan(
-          events: TravelService.resolveAll(
-              [...await LocalService.getAllEvents(), ...await _icsTermine()]),
-          todos: await LocalService.getAllTodos(),
-          now: DateTime.now(),
+          events: TravelService.resolveAll(alleTermine),
+          todos: alleTodos,
+          now: jetzt,
           leadMinutes: lead,
+          gerechnet: Fahrtplaner.alle(),
         );
 
         for (final a in termine) {
@@ -436,6 +479,9 @@ class DepartureReminderService {
         todos: await LocalService.getAllTodos(),
         now: DateTime.now(),
         leadMinutes: vorlauf,
+        // Was gemerkt ist, nicht neu gerechnet: die Diagnose soll zeigen,
+        // womit der Wecker gerade steht, und nicht nebenbei etwas aendern.
+        gerechnet: Fahrtplaner.alle(),
       );
     } catch (e) {
       FeedbackService.log('Diagnose: Plan nicht berechenbar: $e');
@@ -518,8 +564,14 @@ class DepartureReminderService {
         false => 'KEIN Wecker',
         null => 'unklar',
       };
+      // Die Fahrzeit und ihre Herkunft gehoeren in die Zeile: daran haengt
+      // die Abfahrt, und „23 Min. geschätzt" erklaert eine Meldung, die
+      // zehn Minuten danebenliegt, auf einen Blick.
+      final fahrt = a.quelle == null
+          ? '${a.fahrt} Min.'
+          : '${a.fahrt} Min. ${a.quelle!.kurz}';
       z.add('  ${_wann(a.at, now)} — ${a.titel} '
-          '(Abfahrt ${_hm(a.los)}, Termin ${_hm(a.start)}): $marke');
+          '(Abfahrt ${_hm(a.los)}, $fahrt, Termin ${_hm(a.start)}): $marke');
     }
     if (b.geplant.length > _zeilen) {
       z.add('  … und ${b.geplant.length - _zeilen} weitere');

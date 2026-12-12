@@ -16,6 +16,7 @@ import '../services/local_service.dart';
 import '../services/place_reminder_service.dart';
 import '../services/shift_service.dart';
 import '../services/category_service.dart';
+import '../services/fahrtplaner.dart';
 import '../services/travel_service.dart';
 import '../services/widget_service.dart';
 import '../services/ics_service.dart';
@@ -199,6 +200,9 @@ class WeekScreenState extends State<WeekScreen> {
     // meldet also nichts.
     TravelService.revision.addListener(_onTravelChanged);
     CategoryService.revision.addListener(_onTravelChanged);
+    // Eine frisch gerechnete Fahrzeit aendert, wie breit der Anfahrtsstreifen
+    // am Termin liegt — auch dafuer meldet der Stream nichts.
+    Fahrtplaner.revision.addListener(_onTravelChanged);
     HardwareKeyboard.instance.addHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToNow();
@@ -1664,6 +1668,7 @@ class WeekScreenState extends State<WeekScreen> {
     _randzug.halt();
     TravelService.revision.removeListener(_onTravelChanged);
     CategoryService.revision.removeListener(_onTravelChanged);
+    Fahrtplaner.revision.removeListener(_onTravelChanged);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _scrollController.dispose();
     super.dispose();

@@ -8,6 +8,7 @@ import 'db/app_database.dart';
 import 'models/todo.dart';
 import 'services/backup_service.dart';
 import 'services/departure_reminder_service.dart';
+import 'services/fahrtplaner.dart';
 import 'services/feedback_service.dart';
 import 'services/listen_service.dart';
 import 'services/local_service.dart';
@@ -54,8 +55,10 @@ void main() async {
   final db = AppDatabase();
   await LocalService.init(db);
   // An-/Abfahrtszeiten in den Speicher holen, damit TravelService.resolve
-  // ohne await auskommt und in build aufgerufen werden kann.
+  // ohne await auskommt und in build aufgerufen werden kann. Die
+  // gerechneten Fahrzeiten gehoeren mit dazu: resolve zieht sie dort heraus.
   await TravelService.load();
+  await Fahrtplaner.load();
 
   // Namen und Farben der Kategorien; ohne sie zeigen Termine und Todos nur
   // ihren Schluessel.
