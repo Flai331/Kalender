@@ -198,6 +198,7 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Ein ausdrückliches „Keine" bekommt plötzlich doch einen Wecker | Die gerechnete Fahrzeit stand über **allem** Eingestellten, auch über der 0 | `_firstOrNull` trennt „keine Zeit" von „keine Angabe"; `plan()` setzt bei aufgelösten Terminen nichts mehr ein |
 | Das Standort-Symbol leuchtet bei jeder Kleinigkeit auf | `aktualisieren()` holte den Standort, bevor es wusste, ob es etwas zu rechnen gibt | Erst `kandidaten()`, dann der Standort |
 | Ein Netz-Aussetzer leert den Dienstplan, und das sieht aus wie „nichts vor" | `_fetchSource` gibt bei jedem Fehler `[]` zurück — stumm und leer sind dasselbe | `abrufen()` meldet die stummen Kalender; `_loadIcsEvents` lässt deren letzten Stand stehen, der Knopf sagt es |
+| Der Build scheitert, obwohl Analyse und Tests im CI grün sind | Maven Central antwortet unter Last mit `429 Too Many Requests`; Gradle bricht beim Laden der Abhängigkeiten ab, bevor überhaupt etwas übersetzt wird | Der Schritt „APK bauen“ wiederholt sich bis zu dreimal (60 s, dann 120 s Pause), aber **nur**, wenn im Build-Log ein Netz-Aussetzer steht — ein Übersetzungsfehler wird nie wiederholt |
 
 
 ## Was im Terminblock steht (`event_block.dart`)

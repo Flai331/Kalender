@@ -131,8 +131,24 @@ jobs:
             echo "lib/build_info.dart auf $NR gesetzt"
           fi
           set +e
-          flutter build apk --release --build-number=$NR $ARGS 2>&1 | tee "$RUNNER_TEMP/build.log"
-          RC=${PIPESTATUS[0]}
+          # Maven und Co. antworten unter Last mit 429 oder brechen die
+          # Verbindung ab - dann scheitert der Build, bevor ueberhaupt etwas
+          # uebersetzt wurde. Nur dieser Fall wird wiederholt; ein echter
+          # Uebersetzungsfehler kommt beim zweiten Mal genauso und wird
+          # sofort gemeldet.
+          AUSSETZER='Too Many Requests|Received status code 5[0-9][0-9] from server|error while downloading artifacts|Connection reset|Connection timed out|Read timed out|Network is unreachable|Temporary failure in name resolution'
+          VERSUCHE=3
+          for V in $(seq 1 $VERSUCHE); do
+            flutter build apk --release --build-number=$NR $ARGS 2>&1 \
+              | tee "$RUNNER_TEMP/build.log"
+            RC=${PIPESTATUS[0]}
+            [ "$RC" -eq 0 ] && break
+            [ "$V" -eq "$VERSUCHE" ] && break
+            grep -qE "$AUSSETZER" "$RUNNER_TEMP/build.log" || break
+            WARTE=$(( V * 60 ))
+            echo "::warning title=Abhängigkeiten nicht geladen::Versuch $V von $VERSUCHE am Netz gescheitert, neuer Versuch in ${WARTE}s"
+            sleep "$WARTE"
+          done
           if [ "$RC" -ne 0 ]; then
             # Fehlerauszug als Annotation: lesbar ohne Log-Download (API: check-runs/<job>/annotations)
             MSG=$(tail -n 30 "$RUNNER_TEMP/build.log" | cut -c1-250 | head -c 5000)
