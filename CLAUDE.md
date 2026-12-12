@@ -28,6 +28,23 @@ Gerät (drift). Kein Server, kein Konto. Hauptbereiche:
 - `_visibleStart` / `_visibleEnd` sind der Zeitraum der aktuellen Ansicht.
   Streams (`_initStreams`) und ICS-Laden (`_loadIcsEvents`) hängen daran —
   die Monatsansicht braucht mehr als eine Woche
+- **Aktualisieren von Hand** (`_aktualisieren`, Kreispfeil in der Titelzeile):
+  wirft den Abo-Puffer weg (`IcsService.pufferLeeren()` — ohne das gälte ein
+  Abruf 15 Minuten weiter), holt die Abos neu, setzt die Streams neu auf und
+  stößt `DepartureReminderService.scheduleAll()` an; daran hängen die
+  Fahrzeiten. Während des Abrufs steht ein Kringel im Knopf, ein zweites
+  Tippen prallt ab (`_aktualisiertGerade`).
+  **Und er sagt, was herauskam.** `IcsService.abrufen()` gibt neben den
+  Terminen die Kalender zurück, die nicht geantwortet haben (`Abruf.fehler`).
+  Beim normalen Zeichnen verschluckt `fetchEvents()` das weiterhin — der alte
+  Stand bleibt besser stehen, als dass die Woche leer wirkt. Wer aber selbst
+  getippt hat, bekommt „Keine Antwort von: Dienstplan". In der Meldung steht
+  nur der **Name** oder der Host, nie der Pfad: in einer Abo-Adresse steckt
+  oft ein Geheimnis.
+  Was ein stummer Kalender zuletzt hergab, bleibt dabei stehen
+  (`_loadIcsEvents` nimmt die alten Termine dieser Quelle mit) — sonst leerte
+  ein Netz-Aussetzer den Dienstplan, und das sieht genauso aus wie „heute
+  nichts vor".
 - Tage **nie** mit `Duration(days: n)` rechnen, sondern mit `addDays` aus
   `month_grid.dart` (`DateTime(y, m, d + n)`). In der Nacht der Zeitumstellung
   hat ein Tag 23 oder 25 Stunden, `.add(Duration(days: 1))` landet dann wieder
@@ -180,6 +197,7 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Google antwortet mit einem Fehler statt mit einer Route | `departureTime` **muss** in der Zukunft liegen | `abfahrtFuerGoogle()` lässt eine vergangene Abfahrt weg; Google rechnet dann mit „jetzt" |
 | Ein ausdrückliches „Keine" bekommt plötzlich doch einen Wecker | Die gerechnete Fahrzeit stand über **allem** Eingestellten, auch über der 0 | `_firstOrNull` trennt „keine Zeit" von „keine Angabe"; `plan()` setzt bei aufgelösten Terminen nichts mehr ein |
 | Das Standort-Symbol leuchtet bei jeder Kleinigkeit auf | `aktualisieren()` holte den Standort, bevor es wusste, ob es etwas zu rechnen gibt | Erst `kandidaten()`, dann der Standort |
+| Ein Netz-Aussetzer leert den Dienstplan, und das sieht aus wie „nichts vor" | `_fetchSource` gibt bei jedem Fehler `[]` zurück — stumm und leer sind dasselbe | `abrufen()` meldet die stummen Kalender; `_loadIcsEvents` lässt deren letzten Stand stehen, der Knopf sagt es |
 
 
 ## Was im Terminblock steht (`event_block.dart`)

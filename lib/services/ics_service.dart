@@ -7,6 +7,20 @@ import '../models/ics_source.dart';
 
 const _uuid = Uuid();
 
+/// Was ein Abruf ergeben hat: die Termine und die Namen der Kalender, die
+/// nicht geantwortet haben.
+///
+/// Die Fehler stehen dabei, weil [IcsService.fetchEvents] sie sonst
+/// verschluckt: ein Kalender, der nicht antwortet, sieht aus wie einer ohne
+/// Termine. Beim Zeichnen ist das richtig so — der alte Stand bleibt besser
+/// stehen, als dass die Woche leer wirkt. Wer aber **selbst** auf
+/// „Aktualisieren" getippt hat, wartet auf eine Antwort und darf nicht mit
+/// einem stillen „fertig" abgespeist werden.
+/// In [fehler] stehen die Quellen selbst, nicht nur ihre Namen: wer den
+/// Abruf anzeigt, braucht den Namen fuer die Meldung — und die Kennung, um
+/// den alten Stand genau dieses Kalenders stehen zu lassen.
+typedef Abruf = ({List<CalendarEvent> events, List<IcsSource> fehler});
+
 class IcsService {
   static const String _sourcesKey = 'ics_sources';
 
@@ -169,19 +183,45 @@ class IcsService {
 
   // ── Events laden ───────────────────────────────────────────
 
-  static Future<List<CalendarEvent>> fetchEvents() async {
+  static Future<List<CalendarEvent>> fetchEvents() async =>
+      (await abrufen()).events;
+
+  /// Wie [fetchEvents], sagt aber auch, welche Kalender stumm blieben.
+  static Future<Abruf> abrufen() async {
     // Ausgeblendete Kalender werden gar nicht erst geholt: sie sollen weder
     // im Kalender auftauchen noch Zeit und Netz kosten.
     final sources = (await getSources()).where((s) => s.visible).toList();
-    if (sources.isEmpty) return [];
+    if (sources.isEmpty) {
+      return (events: const <CalendarEvent>[], fehler: const <IcsSource>[]);
+    }
 
     final results = await Future.wait(
       sources.map((s) => _fetchSource(s)),
     );
-    return results.expand((e) => e).toList();
+    return (
+      events: results.expand((e) => e.events).toList(),
+      fehler: [
+        for (var i = 0; i < results.length; i++)
+          if (!results[i].ok) sources[i],
+      ],
+    );
   }
 
-  static Future<List<CalendarEvent>> _fetchSource(IcsSource source) async {
+  /// Wie der Kalender in einer Meldung heisst.
+  ///
+  /// Ohne Namen die Adresse, aber nur deren Host: eine Abo-Adresse traegt
+  /// oft ein Geheimnis im Pfad, und das gehoert in keine Meldung.
+  static String quellenName(IcsSource source) {
+    final name = source.name.trim();
+    if (name.isNotEmpty) return name;
+    if (source.isFile) return 'Datei';
+    return Uri.tryParse(source.url)?.host ?? 'Kalender';
+  }
+
+  /// Holt einen Kalender. [ok] ist falsch, wenn er nicht geantwortet hat —
+  /// eine leere, aber gueltige Antwort ist in Ordnung.
+  static Future<({List<CalendarEvent> events, bool ok})> _fetchSource(
+      IcsSource source) async {
     try {
       final String raw;
       if (source.isFile) {
@@ -190,16 +230,21 @@ class IcsService {
         final response = await http
             .get(Uri.parse(source.url))
             .timeout(const Duration(seconds: 15));
-        if (response.statusCode != 200) return [];
+        if (response.statusCode != 200) {
+          return (events: const <CalendarEvent>[], ok: false);
+        }
         raw = response.body;
       }
-      return _parseIcs(raw,
-          calendarName: source.name,
-          calendarColor: source.color,
-          sourceId: source.id,
-          infoOnly: source.infoOnly);
+      return (
+        events: _parseIcs(raw,
+            calendarName: source.name,
+            calendarColor: source.color,
+            sourceId: source.id,
+            infoOnly: source.infoOnly),
+        ok: true,
+      );
     } catch (_) {
-      return [];
+      return (events: const <CalendarEvent>[], ok: false);
     }
   }
 

@@ -53,6 +53,10 @@ class WeekScreenState extends State<WeekScreen> {
   /// Erster Tag des Monats, den die Monatsansicht zeigt.
   late DateTime _month;
   CalendarView _view = CalendarView.woche;
+
+  /// Laeuft gerade ein Abruf von Hand? Hindert am zweiten Tippen und
+  /// zeigt den Kringel im Knopf.
+  bool _aktualisiertGerade = false;
   final ScrollController _scrollController = ScrollController();
 
   /// Der Rahmen um den scrollbaren Zeitbereich — von dort kommt das
@@ -285,22 +289,77 @@ class WeekScreenState extends State<WeekScreen> {
     _loadIcsEvents();
   }
 
-  Future<void> _loadIcsEvents() async {
-    final all = await IcsService.fetchEvents();
+  /// Von Hand aktualisieren.
+  ///
+  /// Der Knopf tut mehr als [reload]: er wirft den Abo-Puffer weg, damit
+  /// wirklich neu geholt wird (sonst gilt ein Abruf 15 Minuten lang), und
+  /// stellt danach die Wecker neu — daran haengen die Fahrzeiten. Und er
+  /// **sagt, was dabei herauskam**: ein Kalender, der nicht antwortet, sieht
+  /// sonst aus wie einer ohne Termine.
+  Future<void> _aktualisieren() async {
+    if (_aktualisiertGerade) return;
+    setState(() {
+      _aktualisiertGerade = true;
+      _weekStart = _getWeekStart(_selectedDay);
+      _initStreams();
+    });
+    // Auch die Planung holt dann neu, nicht nur die Ansicht.
+    IcsService.pufferLeeren();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final fehler = await _loadIcsEvents();
+      unawaited(DepartureReminderService.scheduleAll());
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(_abrufText(fehler),
+              style: const TextStyle(color: Colors.white)),
+          backgroundColor:
+              fehler.isEmpty ? AppColors.card : AppColors.fixedTag,
+          duration: const Duration(seconds: 3),
+        ));
+    } finally {
+      if (mounted) setState(() => _aktualisiertGerade = false);
+    }
+  }
+
+  String _abrufText(List<IcsSource> fehler) {
+    if (fehler.isEmpty) {
+      final n = _icsEvents.length;
+      if (_icsSources.isEmpty) return 'Aktualisiert.';
+      return 'Aktualisiert — $n Abo-${n == 1 ? "Termin" : "Termine"} '
+          'in dieser Ansicht.';
+    }
+    final namen = fehler.map(IcsService.quellenName).join(', ');
+    return 'Keine Antwort von: $namen. Der letzte Stand bleibt stehen.';
+  }
+
+  /// Holt die Abo-Termine und gibt zurueck, welche Kalender stumm blieben.
+  Future<List<IcsSource>> _loadIcsEvents() async {
+    final abruf = await IcsService.abrufen();
     final start = _visibleStart;
     final end = _visibleEnd;
     if (mounted) {
+      // Was ein stummer Kalender zuletzt hergab, bleibt stehen. Sonst
+      // leerte ein Netz-Aussetzer den Dienstplan, und das sieht genauso aus
+      // wie „heute nichts vor".
+      final stumm = abruf.fehler.map((s) => s.id).toSet();
+      // Mitgenommen wird alles, was in den Zeitraum hineinreicht: eine
+      // Reise ueber den Monatswechsel soll in beiden Monaten stehen.
+      bool sichtbar(CalendarEvent e) =>
+          e.startTime.isBefore(end) &&
+          !e.endTime.isBefore(start) &&
+          !_overriddenIcsIds.contains(e.id);
+      final alt = stumm.isEmpty
+          ? const <CalendarEvent>[]
+          : _icsEvents
+              .where((e) => stumm.contains(e.icsSourceId) && sichtbar(e));
       setState(() {
-        // Mitgenommen wird alles, was in den Zeitraum hineinreicht: eine
-        // Reise ueber den Monatswechsel soll in beiden Monaten stehen.
-        _icsEvents = all
-            .where((e) =>
-                e.startTime.isBefore(end) &&
-                !e.endTime.isBefore(start) &&
-                !_overriddenIcsIds.contains(e.id))
-            .toList();
+        _icsEvents = [...abruf.events.where(sichtbar), ...alt];
       });
     }
+    return abruf.fehler;
   }
 
   Future<void> _loadOverrides() async {
@@ -1019,6 +1078,18 @@ class WeekScreenState extends State<WeekScreen> {
         IconButton(
           icon: const Icon(Icons.chevron_right, color: AppColors.textPrimary),
           onPressed: () => _navigate(1),
+        ),
+        IconButton(
+          tooltip: 'Abos neu holen und Wecker neu stellen',
+          icon: _aktualisiertGerade
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: AppColors.primary),
+                )
+              : const Icon(Icons.refresh, color: AppColors.textPrimary),
+          onPressed: _aktualisiertGerade ? null : _aktualisieren,
         ),
         PopupMenuButton<CalendarView>(
           icon: Icon(_viewIcon(_view), color: AppColors.textPrimary),
