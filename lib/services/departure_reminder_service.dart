@@ -368,7 +368,13 @@ class DepartureReminderService {
           .toSet();
 
       final neu = <int>{};
-      if (prefs.getBool(prefAn) ?? true) {
+      final weckerAn = prefs.getBool(prefAn) ?? true;
+      // Die Fahrzeit haengt nicht am Wecker: sie steht auch als Streifen
+      // ueber dem Termin im Kalender. Wer den Wecker abschaltet, will
+      // darum nicht auch die Anfahrt verlieren — vorher lag die Rechnung
+      // mit im Schalter und blieb einfach aus.
+      final fahrzeitAn = await Fahrtplaner.istAn();
+      if (weckerAn || fahrzeitAn) {
         final lead = prefs.getInt(prefLead) ?? defaultLeadMinutes;
         final stufe = _stufeAus(prefs);
         final jetzt = DateTime.now();
@@ -385,13 +391,15 @@ class DepartureReminderService {
         await Fahrtplaner.aktualisieren(
             events: alleTermine, todos: alleTodos, now: jetzt);
 
-        final termine = plan(
-          events: TravelService.resolveAll(alleTermine),
-          todos: alleTodos,
-          now: jetzt,
-          leadMinutes: lead,
-          gerechnet: Fahrtplaner.alle(),
-        );
+        final termine = weckerAn
+            ? plan(
+                events: TravelService.resolveAll(alleTermine),
+                todos: alleTodos,
+                now: jetzt,
+                leadMinutes: lead,
+                gerechnet: Fahrtplaner.alle(),
+              )
+            : const <Abfahrt>[];
 
         for (final a in termine) {
           final id = notificationId(a.id);

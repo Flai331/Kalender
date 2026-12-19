@@ -199,6 +199,8 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Das Standort-Symbol leuchtet bei jeder Kleinigkeit auf | `aktualisieren()` holte den Standort, bevor es wusste, ob es etwas zu rechnen gibt | Erst `kandidaten()`, dann der Standort |
 | Ein Netz-Aussetzer leert den Dienstplan, und das sieht aus wie „nichts vor" | `_fetchSource` gibt bei jedem Fehler `[]` zurück — stumm und leer sind dasselbe | `abrufen()` meldet die stummen Kalender; `_loadIcsEvents` lässt deren letzten Stand stehen, der Knopf sagt es |
 | Der Build scheitert, obwohl Analyse und Tests im CI grün sind | Maven Central antwortet unter Last mit `429 Too Many Requests`; Gradle bricht beim Laden der Abhängigkeiten ab, bevor überhaupt etwas übersetzt wird | Der Schritt „APK bauen“ wiederholt sich bis zu dreimal (60 s, dann 120 s Pause), aber **nur**, wenn im Build-Log ein Netz-Aussetzer steht — ein Übersetzungsfehler wird nie wiederholt |
+| Im Kalender steht nie eine Anfahrt, obwohl Schlüssel und Schalter stimmen | `IcsService._build` las `LOCATION` gar nicht ein — jeder Abo-Termin kam ohne Adresse, und ohne Adresse ist er für `Fahrtplaner.kandidaten` kein Kandidat. Die Rechnung fing nie an, also gab es auch nichts zu melden | `LOCATION` wird zur `address`; `_decode` macht aus dem maskierten `\,` wieder ein Komma. `test/abo_ort_test.dart` hält beides fest |
+| Fahrzeit bleibt aus, obwohl „Fahrzeit automatisch“ an ist | Der Aufruf von `Fahrtplaner.aktualisieren` lag **innerhalb** von `if (weckerAn)` — wer den Wecker zum Losfahren abschaltete, verlor damit auch die Anfahrt im Kalender | Gerechnet wird, sobald **einer** der beiden Schalter an ist; gestellt wird nur, wenn der Wecker an ist |
 
 
 ## Was im Terminblock steht (`event_block.dart`)
@@ -866,6 +868,13 @@ Zahl statt der eingestellten Minuten. Vier Schichten, jede für sich prüfbar:
 | `zielsuche.dart` | Kurzlink folgen, sonst Geocoder → `Ziel` | ja |
 | `fahrt_service.dart` | zwei Punkte → `Fahrzeit` mit Herkunft | ja |
 | `fahrtplaner.dart` | **ob** überhaupt gerechnet wird, und merken | – |
+
+**Woher die Adresse kommt.** Bei einem eigenen Termin aus dem Feld „Adresse
+oder Karten-Link“, bei einem Abo-Termin aus `LOCATION` der ICS-Datei
+(`IcsService._build`). Steht dort nichts, ist der Termin kein Kandidat und
+es wird **nichts** gerechnet — kein Schlüssel und kein Schalter ändert daran
+etwas. Das ist die erste Stelle, an der man nachsieht, wenn „die Anfahrt
+nicht im Kalender steht“.
 
 ### Was aus einem Link gelesen wird (`Kartenlink.lesen`)
 

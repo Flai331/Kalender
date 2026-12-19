@@ -321,6 +321,11 @@ class IcsService {
           ? _parseDateTime(dtend) ?? start.add(const Duration(hours: 1))
           : start.add(const Duration(hours: 1));
 
+      // Der Ort aus dem Abo ist die Adresse, aus der die Fahrzeit
+      // gerechnet wird. Ohne sie war jeder importierte Termin fuer den
+      // Fahrtplaner schlicht kein Kandidat — und bekam nie eine Anfahrt.
+      final ort = _decode(p['LOCATION'] ?? '').trim();
+
       final dtStartParams = p['DTSTART_PARAMS'] ?? '';
       final rawEnd = p['DTEND'] ?? '';
       // T000000 at position 9 covers both local (T000000) and UTC (T000000Z)
@@ -335,6 +340,7 @@ class IcsService {
         id: 'ics_${uid.hashCode.abs()}',
         title: summary,
         description: _decode(p['DESCRIPTION'] ?? ''),
+        address: ort.isEmpty ? null : ort,
         startTime: start,
         endTime: end,
         isAllDay: isAllDay,
