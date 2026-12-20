@@ -1483,7 +1483,10 @@ class WeekScreenState extends State<WeekScreen> {
         return StreamBuilder<List<Todo>>(
           stream: _todosStream,
           builder: (ctx, todoSnap) {
-            _todos = todoSnap.data ?? [];
+            // Aufgeloest, nicht roh: erst hier steht die gerechnete
+            // Fahrzeit im To-do. Daran haengt alles Weitere — der Block,
+            // das Ziehen, die Einplanung.
+            _todos = TravelService.resolveTodos(todoSnap.data ?? const []);
             final now = DateTime.now();
             final today = DateTime(now.year, now.month, now.day);
             final todayTodos = _todos.where((t) =>
@@ -1603,7 +1606,10 @@ class WeekScreenState extends State<WeekScreen> {
         return StreamBuilder<List<Todo>>(
           stream: _todosStream,
           builder: (ctx, todoSnap) {
-            _todos = todoSnap.data ?? [];
+            // Aufgeloest, nicht roh: erst hier steht die gerechnete
+            // Fahrzeit im To-do. Daran haengt alles Weitere — der Block,
+            // das Ziehen, die Einplanung.
+            _todos = TravelService.resolveTodos(todoSnap.data ?? const []);
             final now = DateTime.now();
             final today = DateTime(now.year, now.month, now.day);
             final todayTodos = _todos.where((t) =>
@@ -2102,7 +2108,8 @@ class WeekScreenState extends State<WeekScreen> {
     // Aus der Datenbank, nicht aus _todos: _todos haelt die ANGEZEIGTE Woche.
     // Blaettert man eine Woche weiter, waeren die heutigen To-dos nicht darin
     // und der Shift liefe ins Leere.
-    final todayTodos = (await LocalService.getTodosForDate(today))
+    final todayTodos = TravelService.resolveTodos(
+            await LocalService.getTodosForDate(today))
         .where((t) =>
             t.scheduledStartHour != null &&
             !t.isFixed &&

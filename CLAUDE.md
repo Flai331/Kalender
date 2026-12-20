@@ -201,6 +201,8 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Der Build scheitert, obwohl Analyse und Tests im CI grün sind | Maven Central antwortet unter Last mit `429 Too Many Requests`; Gradle bricht beim Laden der Abhängigkeiten ab, bevor überhaupt etwas übersetzt wird | Der Schritt „APK bauen“ wiederholt sich bis zu dreimal (60 s, dann 120 s Pause), aber **nur**, wenn im Build-Log ein Netz-Aussetzer steht — ein Übersetzungsfehler wird nie wiederholt |
 | Im Kalender steht nie eine Anfahrt, obwohl Schlüssel und Schalter stimmen | `IcsService._build` las `LOCATION` gar nicht ein — jeder Abo-Termin kam ohne Adresse, und ohne Adresse ist er für `Fahrtplaner.kandidaten` kein Kandidat. Die Rechnung fing nie an, also gab es auch nichts zu melden | `LOCATION` wird zur `address`; `_decode` macht aus dem maskierten `\,` wieder ein Komma. `test/abo_ort_test.dart` hält beides fest |
 | Fahrzeit bleibt aus, obwohl „Fahrzeit automatisch“ an ist | Der Aufruf von `Fahrtplaner.aktualisieren` lag **innerhalb** von `if (weckerAn)` — wer den Wecker zum Losfahren abschaltete, verlor damit auch die Anfahrt im Kalender | Gerechnet wird, sobald **einer** der beiden Schalter an ist; gestellt wird nur, wenn der Wecker an ist |
+| Der Wecker klingelt früher, als der To-do-Block breit ist | Die gerechnete Fahrzeit galt beim To-do nur für den Wecker; Block und Einplanung rechneten mit den eingetragenen Minuten weiter | `TravelService.resolveTodo` setzt sie überall ein — in `LocalService` an allen vier Stellen, an denen ein To-do aus der Datenbank entsteht |
+| Ein To-do auf „Keine" bekommt trotzdem eine Anfahrt | `travelMinutesBefore` war ein `int` mit Vorgabe 0 — „nichts eingetragen" und „ausdrücklich keine Fahrt" sahen gleich aus | `travelBeforeOverride` (`int?`): `null` = Auto, `0` = Keine. Nur das Eingestellte wird gespeichert |
 
 
 ## Was im Terminblock steht (`event_block.dart`)
@@ -971,13 +973,42 @@ ausdrückliche „Keine" — darum wird dort nichts mehr eingesetzt
 heißt „nichts eingetragen" — dort darf die gerechnete Zahl überhaupt erst
 eine Meldung entstehen lassen (`gerechnetEinsetzen: true`).
 
-### Bekannte Grenze
+### Beim To-do gilt sie auf beiden Seiten
 
-Beim **To-do** gilt die gerechnete Zahl nur für den Wecker. Der Block in der
-Wochenansicht und die Einplanung rechnen weiter mit `travelMinutesBefore`:
-dort hängt Geometrie dran (passt das To-do in den Termin, wohin beim
-Verschieben), und eine Zahl, die sich zwischen zwei Durchgängen ändert,
-ließe Blöcke springen. Das Formular sagt es darum dazu.
+Früher galt die gerechnete Zahl beim To-do **nur für den Wecker** — Block
+und Einplanung rechneten mit den eingetragenen Minuten weiter. Das war von
+außen nicht zu verstehen: der Wecker klingelte früher, als der Block breit
+war. Jetzt gilt sie überall, und zwar **hin und zurück**: ein To-do mit
+Adresse ist eine Besorgung, und von der kommt man denselben Weg zurück. Die
+Rückfahrt ist also die Hinfahrt rückwärts, keine eigene Messung — beim
+**Termin** bleibt die Abfahrt dagegen eingestellt, denn wohin man danach
+fährt, weiß die App nicht.
+
+Dazu brauchte das To-do erst den dritten Zustand. `travelMinutesBefore` ist
+ein `int` mit Vorgabe 0, und 0 hieß beides: „nichts eingetragen" und
+„ausdrücklich keine Fahrt". Darum jetzt wie beim Termin getrennt:
+
+| Feld | Bedeutung |
+|---|---|
+| `travelBeforeOverride` / `travelAfterOverride` (`int?`) | was der Mensch eingestellt hat. `null` = **Auto**, `0` = **Keine**, sonst die Minuten. **Nur das wird gespeichert.** |
+| `travelMinutesBefore` / `travelMinutesAfter` (`int`) | was gerade gilt — aufgelöst, nicht gespeichert |
+
+`TravelService.resolveTodo` setzt ein, `_seite` entscheidet je Seite: das
+Gerechnete gewinnt, ein `0` sticht es zurück. Im Formular hat der Picker
+dafür einen Chip **Auto** vor **Keine** bekommen.
+
+**Altbestand:** eine alte `0` wird zu `null` (*Auto*), nicht zu *Keine* — sie
+war die unberührte Vorgabe des Formulars und keine Entscheidung. Würde sie
+als *Keine* gelesen, bekäme kein einziges altes To-do je eine gerechnete
+Fahrzeit. Eine alte Zahl > 0 bleibt, was sie war.
+
+**Aufgelöst wird in `LocalService`**, an allen vier Stellen, an denen ein
+To-do aus der Datenbank entsteht — sonst müsste jeder Aufrufer daran denken,
+und genau das ging schief. Die Wochenansicht löst bei jedem Zeichnen noch
+einmal auf (`Fahrtplaner.revision` meldet sich, der Stream nicht), und
+`DepartureReminderService` löst **nach** `Fahrtplaner.aktualisieren` auf —
+sonst plänte der Wecker mit dem Stand von vorhin. Doppelt schadet nie:
+aufgelöst wird immer aus dem Eingestellten, nie aus dem Ergebnis.
 
 ### Einstellungen und Sicherung
 

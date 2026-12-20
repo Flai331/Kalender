@@ -90,20 +90,23 @@ void main() {
       );
 
   group('Die gerechnete Fahrzeit', () {
-    test('ein Todo ohne Minuten bekommt erst dadurch eine Meldung', () {
-      // Wer nur eine Adresse eingetragen und nie Minuten gesetzt hat,
-      // bekam bisher gar nichts.
+    test('sie steht im Todo, bevor geplant wird', () {
+      // Eingesetzt wird in TravelService.resolveTodo, nicht mehr hier:
+      // plan() bekommt aufgeloeste To-dos, genau wie aufgeloeste Termine.
       final geplant = plane(
-          todos: [todo(fahrt: 0)], gerechnet: {'t1': gemerkt(25)});
+          todos: [todo(fahrt: 25)], gerechnet: {'t1': gemerkt(25)});
       expect(geplant, hasLength(1));
       expect(geplant.single.fahrt, 25);
       expect(geplant.single.quelle, Fahrtquelle.google);
     });
 
-    test('sie sticht die am Todo eingetragenen Minuten', () {
+    test('ein Todo mit ausdrücklichem „Keine" bleibt ohne Meldung', () {
+      // Das konnte ein To-do frueher nicht sagen: seine 0 hiess „nichts
+      // eingetragen", und die gerechnete Zahl setzte sich darueber hinweg.
+      // Jetzt traegt es travelBeforeOverride: 0 und wird zu 0 aufgeloest.
       final geplant = plane(
-          todos: [todo(fahrt: 15)], gerechnet: {'t1': gemerkt(25)});
-      expect(geplant.single.fahrt, 25);
+          todos: [todo(fahrt: 0)], gerechnet: {'t1': gemerkt(25)});
+      expect(geplant, isEmpty);
     });
 
     test('ein Termin ohne Anfahrt bleibt ohne Meldung', () {

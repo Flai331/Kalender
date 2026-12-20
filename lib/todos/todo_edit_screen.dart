@@ -46,8 +46,9 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
   late RepeatType _repeatType;
   late bool _isFixed;
   late String _category;
-  late int _travelBefore;
-  late int _travelAfter;
+  /// `null` heisst automatisch — dann gilt, was gerechnet wurde.
+  int? _travelBefore;
+  int? _travelAfter;
   int? _windowStartHour;
   int? _windowEndHour;
   late TodoContextMode _contextMode;
@@ -86,8 +87,10 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
     _repeatType = t?.repeatType ?? RepeatType.none;
     _isFixed = t?.isFixed ?? false;
     _category = t?.category ?? CategoryService.fallbackKey;
-    _travelBefore = t?.travelMinutesBefore ?? 0;
-    _travelAfter = t?.travelMinutesAfter ?? 0;
+    // Das Eingestellte, nicht das Aufgeloeste: sonst stuende nach dem
+    // ersten Rechnen die gerechnete Zahl als feste Wahl im Formular.
+    _travelBefore = t?.travelBeforeOverride;
+    _travelAfter = t?.travelAfterOverride;
     _windowStartHour = t?.dueWindowStartHour;
     _windowEndHour = t?.dueWindowEndHour;
     _contextMode = t?.contextMode ?? TodoContextMode.anyTime;
@@ -128,8 +131,8 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
         outlookListId: widget.todo?.outlookListId,
         address:
             _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
-        travelMinutesBefore: _travelBefore,
-        travelMinutesAfter: _travelAfter,
+        travelBeforeOverride: _travelBefore,
+        travelAfterOverride: _travelAfter,
         dueWindowStartHour: _windowStartHour,
         dueWindowEndHour: _windowEndHour,
         contextMode: _contextMode,
@@ -165,8 +168,8 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
       _repeatType = neu.repeatType;
       _isFixed = neu.isFixed;
       _category = neu.category;
-      _travelBefore = neu.travelMinutesBefore;
-      _travelAfter = neu.travelMinutesAfter;
+      _travelBefore = neu.travelBeforeOverride;
+      _travelAfter = neu.travelAfterOverride;
       _windowStartHour = neu.dueWindowStartHour;
       _windowEndHour = neu.dueWindowEndHour;
       _contextMode = neu.contextMode;
@@ -250,10 +253,10 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
 
   /// Was die App wirklich gerechnet hat.
   ///
-  /// Beim To-do gilt die Zahl nur fuer den Wecker: der Block in der
-  /// Wochenansicht und die Einplanung rechnen weiter mit den eingetragenen
-  /// Minuten. Das steht hier dabei, sonst wunderte man sich ueber einen
-  /// Wecker, der frueher klingelt, als der Block breit ist.
+  /// Die Zahl gilt auf **beiden** Seiten — Block, Einplanung und Wecker
+  /// rechnen mit ihr, solange im Picker „Auto" steht. Der Hinweis nennt
+  /// genau diese Bedingung, sonst waere nicht zu sehen, warum eine feste
+  /// Minutenzahl im Block trotzdem anders aussieht.
   Widget _gerechneteZeile() {
     final id = widget.todo?.id;
     final g = id == null ? null : Fahrtplaner.fuer(id);
@@ -264,7 +267,7 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
       padding: const EdgeInsets.only(top: 6, left: 24),
       child: Text(
         'Gerechnet: ${g.minuten} Min. ${g.quelle.kurz} (Stand $uhr) — '
-        'danach weckt die App, der Block bleibt wie eingetragen.',
+        'gilt für An- und Abfahrt, solange dort „Auto" steht.',
         style: const TextStyle(color: AppColors.accent, fontSize: 12),
       ),
     );
@@ -595,8 +598,8 @@ class _Field extends StatelessWidget {
 
 class _TravelTimePicker extends StatelessWidget {
   final String label;
-  final int minutes;
-  final ValueChanged<int> onChanged;
+  final int? minutes;
+  final ValueChanged<int?> onChanged;
 
   const _TravelTimePicker({
     required this.label,
@@ -604,7 +607,9 @@ class _TravelTimePicker extends StatelessWidget {
     required this.onChanged,
   });
 
-  static const _options = [0, 5, 10, 15, 20, 30, 45, 60];
+  /// `null` ganz vorn: automatisch, also die gerechnete Fahrzeit. `0` heisst
+  /// ausdruecklich keine Fahrt und sticht auch eine gerechnete Zahl.
+  static const _options = <int?>[null, 0, 5, 10, 15, 20, 30, 45, 60];
 
   @override
   Widget build(BuildContext context) {
@@ -625,7 +630,11 @@ class _TravelTimePicker extends StatelessWidget {
             child: Row(
               children: _options.map((m) {
                 final isSelected = minutes == m;
-                final lbl = m == 0 ? 'Keine' : '${m}min';
+                final lbl = switch (m) {
+                  null => 'Auto',
+                  0 => 'Keine',
+                  _ => '${m}min',
+                };
                 return Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: GestureDetector(

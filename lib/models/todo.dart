@@ -80,8 +80,21 @@ class Todo {
   final String? outlookTaskId;  // Microsoft To Do Task ID
   final String? outlookListId;  // Microsoft To Do List ID
   final String? address;
+
+  /// Was gerade gilt — aufgeloest, nicht gespeichert.
+  ///
+  /// Hier steht die gerechnete Fahrzeit, wenn es eine gibt, sonst das
+  /// Eingestellte. Gespeichert wird nur [travelBeforeOverride]; sonst fror
+  /// die erste Rechnung ihre Zahl im To-do ein.
   final int travelMinutesBefore;
   final int travelMinutesAfter;
+
+  /// Was der Mensch eingestellt hat: `null` heisst **automatisch** (nimm,
+  /// was gerechnet wurde), `0` heisst ausdruecklich **keine** Fahrt, sonst
+  /// die Minuten. Genau dieser Unterschied fehlte bisher — ein To-do konnte
+  /// „keine Angabe" nicht von „keine Zeit" unterscheiden.
+  final int? travelBeforeOverride;
+  final int? travelAfterOverride;
   final int? dueWindowStartHour; // früheste Startzeit (z.B. 8)
   final int? dueWindowEndHour;   // späteste Endzeit (z.B. 22)
   final TodoContextMode contextMode;
@@ -128,6 +141,8 @@ class Todo {
     this.address,
     this.travelMinutesBefore = 0,
     this.travelMinutesAfter = 0,
+    this.travelBeforeOverride,
+    this.travelAfterOverride,
     this.dueWindowStartHour,
     this.dueWindowEndHour,
     this.contextMode = TodoContextMode.anyTime,
@@ -207,6 +222,8 @@ class Todo {
     Object? address = _unset,
     int? travelMinutesBefore,
     int? travelMinutesAfter,
+    Object? travelBeforeOverride = _unset,
+    Object? travelAfterOverride = _unset,
     Object? dueWindowStartHour = _unset,
     Object? dueWindowEndHour = _unset,
     TodoContextMode? contextMode,
@@ -242,6 +259,12 @@ class Todo {
       address: address == _unset ? this.address : address as String?,
       travelMinutesBefore: travelMinutesBefore ?? this.travelMinutesBefore,
       travelMinutesAfter: travelMinutesAfter ?? this.travelMinutesAfter,
+      travelBeforeOverride: travelBeforeOverride == _unset
+          ? this.travelBeforeOverride
+          : travelBeforeOverride as int?,
+      travelAfterOverride: travelAfterOverride == _unset
+          ? this.travelAfterOverride
+          : travelAfterOverride as int?,
       dueWindowStartHour: dueWindowStartHour == _unset ? this.dueWindowStartHour : dueWindowStartHour as int?,
       dueWindowEndHour: dueWindowEndHour == _unset ? this.dueWindowEndHour : dueWindowEndHour as int?,
       contextMode: contextMode ?? this.contextMode,
@@ -277,8 +300,8 @@ class Todo {
         'outlookTaskId': outlookTaskId,
         'outlookListId': outlookListId,
         'address': address,
-        'travelMinutesBefore': travelMinutesBefore,
-        'travelMinutesAfter': travelMinutesAfter,
+        'travelBeforeOverride': travelBeforeOverride,
+        'travelAfterOverride': travelAfterOverride,
         'dueWindowStartHour': dueWindowStartHour,
         'dueWindowEndHour': dueWindowEndHour,
         'contextMode': contextMode.name,
@@ -289,6 +312,20 @@ class Todo {
         'subTasks': subTasks.map((s) => s.toJson()).toList(),
         'durationHistory': durationHistory,
       };
+
+  /// Das Eingestellte, aus neuem oder altem Feld.
+  ///
+  /// Frueher stand die Zahl selbst unter `travelMinutesBefore`, und `0` war
+  /// die unberuehrte Vorgabe — kein ausdrueckliches „Keine". Wuerde sie als
+  /// solches gelesen, bekaeme kein einziges altes To-do je eine gerechnete
+  /// Fahrzeit. Darum wird die alte 0 zu `null` (automatisch); wer wirklich
+  /// keine Fahrt will, stellt sie im Formular neu ein.
+  static int? _eingestellt(
+      Map<String, dynamic> json, String neu, String alt) {
+    if (json.containsKey(neu)) return json[neu] as int?;
+    final wert = json[alt] as int?;
+    return (wert == null || wert == 0) ? null : wert;
+  }
 
   factory Todo.fromJson(Map<String, dynamic> json) => Todo(
         id: json['id'] as String,
@@ -331,8 +368,19 @@ class Todo {
         outlookTaskId: json['outlookTaskId'] as String?,
         outlookListId: json['outlookListId'] as String?,
         address: json['address'] as String?,
-        travelMinutesBefore: json['travelMinutesBefore'] as int? ?? 0,
-        travelMinutesAfter: json['travelMinutesAfter'] as int? ?? 0,
+        travelBeforeOverride:
+            _eingestellt(json, 'travelBeforeOverride', 'travelMinutesBefore'),
+        travelAfterOverride:
+            _eingestellt(json, 'travelAfterOverride', 'travelMinutesAfter'),
+        // Ohne Aufloesung gilt das Eingestellte. So zeigt ein To-do, das
+        // irgendwo ohne TravelService.resolveTodo durchrutscht, weiter die
+        // Zahl des Menschen statt einer 0.
+        travelMinutesBefore:
+            _eingestellt(json, 'travelBeforeOverride', 'travelMinutesBefore') ??
+                0,
+        travelMinutesAfter:
+            _eingestellt(json, 'travelAfterOverride', 'travelMinutesAfter') ??
+                0,
         dueWindowStartHour: json['dueWindowStartHour'] as int?,
         dueWindowEndHour: json['dueWindowEndHour'] as int?,
         contextMode: TodoContextMode.values.firstWhere(

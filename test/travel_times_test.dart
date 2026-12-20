@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kalender/models/calendar_event.dart';
+import 'package:kalender/models/todo.dart';
 import 'package:kalender/models/travel_times.dart';
 import 'package:kalender/services/fahrt_service.dart';
 import 'package:kalender/services/fahrtplaner.dart';
@@ -38,6 +39,31 @@ void main() {
         travelBeforeOverride: before,
         travelAfterOverride: after,
       );
+
+  /// Ein aufgeloestes To-do traegt beides: das Eingestellte und, daneben,
+  /// was daraus geworden ist.
+  Todo besorgung({int? vor, int? nach}) => Todo(
+        id: 't1',
+        title: 'Großeinkauf',
+        estimatedMinutes: 60,
+        createdAt: DateTime(2026, 11, 1),
+        address: 'Markt 2',
+        travelBeforeOverride: vor,
+        travelAfterOverride: nach,
+        travelMinutesBefore: vor ?? 0,
+        travelMinutesAfter: nach ?? 0,
+      );
+
+  /// Wie ein To-do vor dieser Änderung in der Datenbank lag: die Zahl stand
+  /// selbst im Feld, ein eigenes „eingestellt" gab es nicht.
+  Map<String, dynamic> altesTodo({required int vor, required int nach}) {
+    final roh = besorgung().toJson()
+      ..remove('travelBeforeOverride')
+      ..remove('travelAfterOverride');
+    roh['travelMinutesBefore'] = vor;
+    roh['travelMinutesAfter'] = nach;
+    return roh;
+  }
 
   CalendarEvent importiert({
     String id = 'ics_1',
@@ -309,9 +335,97 @@ void main() {
     });
 
     test('die Abfahrt bleibt eingestellt', () {
-      // Wohin man danach faehrt, weiss die App nicht.
+      // Wohin man nach einem Termin faehrt, weiss die App nicht.
       Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
       expect(TravelService.resolve(eigener(after: 10)).travelMinutesAfter, 10);
+    });
+  });
+
+  group('Beim To-do, auf beiden Seiten', () {
+    test('„Auto" bekommt die gerechnete Zahl — hin und zurück', () {
+      Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
+      final t = TravelService.resolveTodo(besorgung());
+      expect(t.travelMinutesBefore, 23);
+      expect(t.travelMinutesAfter, 23,
+          reason: 'von einer Besorgung kommt man denselben Weg zurück');
+    });
+
+    test('sie sticht eine eingetragene Zahl', () {
+      Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
+      final t = TravelService.resolveTodo(besorgung(vor: 10, nach: 10));
+      expect(t.travelMinutesBefore, 23);
+      expect(t.travelMinutesAfter, 23);
+    });
+
+    test('„Keine" sticht sie zurück, je Seite getrennt', () {
+      // Genau das konnte ein To-do vorher nicht sagen: seine 0 hiess
+      // „nichts eingetragen", und die gerechnete Zahl ging darüber hinweg.
+      Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
+      final t = TravelService.resolveTodo(besorgung(vor: 0));
+      expect(t.travelMinutesBefore, 0);
+      expect(t.travelMinutesAfter, 23,
+          reason: 'gemeint war nur die Hinfahrt');
+    });
+
+    test('ohne gerechnete Zahl bleibt das Eingetragene stehen', () {
+      final t = TravelService.resolveTodo(besorgung(vor: 10, nach: 20));
+      expect(t.travelMinutesBefore, 10);
+      expect(t.travelMinutesAfter, 20);
+    });
+
+    test('„Auto" ohne gerechnete Zahl heißt keine Fahrzeit', () {
+      final t = TravelService.resolveTodo(besorgung());
+      expect(t.travelMinutesBefore, 0);
+      expect(t.travelMinutesAfter, 0);
+    });
+
+    test('mehrere auf einmal', () {
+      Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
+      final liste = TravelService.resolveTodos(
+          [besorgung(), besorgung(vor: 0, nach: 0)]);
+      expect(liste.first.travelMinutesBefore, 23);
+      expect(liste.last.travelMinutesBefore, 0);
+    });
+
+    test('das Aufgelöste wird nicht gespeichert', () {
+      Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
+      final roh = TravelService.resolveTodo(besorgung(vor: 10)).toJson();
+      expect(roh['travelBeforeOverride'], 10,
+          reason: 'in der Datenbank steht, was der Mensch eingestellt hat');
+      expect(roh.containsKey('travelMinutesBefore'), isFalse);
+    });
+  });
+
+  group('Altbestand beim To-do', () {
+    test('eine alte Zahl bleibt die eingestellte Zahl', () {
+      final t = Todo.fromJson(altesTodo(vor: 10, nach: 20));
+      expect(t.travelBeforeOverride, 10);
+      expect(t.travelAfterOverride, 20);
+      expect(t.travelMinutesBefore, 10,
+          reason: 'ohne Auflösung gilt weiter das Eingestellte');
+    });
+
+    test('eine alte 0 wird „Auto", nicht „Keine"', () {
+      // Sie war die unberührte Vorgabe des Formulars, keine Entscheidung.
+      // Als „Keine" gelesen bekäme kein einziges altes To-do je eine
+      // gerechnete Fahrzeit.
+      final t = Todo.fromJson(altesTodo(vor: 0, nach: 0));
+      expect(t.travelBeforeOverride, isNull);
+      expect(t.travelAfterOverride, isNull);
+      expect(t.travelMinutesBefore, 0);
+    });
+
+    test('ein neu gespeichertes „Keine" bleibt „Keine"', () {
+      final roh = besorgung(vor: 0, nach: 0).toJson();
+      final t = Todo.fromJson(roh);
+      expect(t.travelBeforeOverride, 0);
+      expect(t.travelAfterOverride, 0);
+    });
+
+    test('„Auto" übersteht das Speichern', () {
+      final t = Todo.fromJson(besorgung().toJson());
+      expect(t.travelBeforeOverride, isNull);
+      expect(t.travelAfterOverride, isNull);
     });
   });
 }

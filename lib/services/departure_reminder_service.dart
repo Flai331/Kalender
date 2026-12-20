@@ -213,9 +213,17 @@ class DepartureReminderService {
   /// Welche Eintraege bekommen eine Meldung, und wann?
   ///
   /// Rein gerechnet, damit es ohne Datenbank und ohne Android pruefbar ist.
-  /// Die Termine muessen **aufgeloest** hereinkommen
-  /// ([TravelService.resolveAll]): die Anfahrt eines importierten Termins
-  /// steht nicht am Termin, sondern beim Kalender.
+  /// Termine **und** To-dos muessen **aufgeloest** hereinkommen
+  /// ([TravelService.resolveAll] bzw. [TravelService.resolveTodos]): die
+  /// Anfahrt eines importierten Termins steht nicht am Termin, sondern beim
+  /// Kalender, und die gerechnete Fahrzeit nur im Fahrtplaner.
+  ///
+  /// Aufgeloest wird dabei **nach** [Fahrtplaner.aktualisieren], nicht beim
+  /// Laden aus der Datenbank: sonst plante der Wecker mit dem Stand von
+  /// vorhin, waehrend nebenan schon die neue Zahl liegt.
+  ///
+  /// [gerechnet] liefert nur noch die Herkunft fuer den Meldungstext
+  /// („mit Verkehr"). Die Minuten selbst stehen bereits in den Eintraegen.
   static List<Abfahrt> plan({
     required List<CalendarEvent> events,
     required List<Todo> todos,
@@ -231,18 +239,15 @@ class DepartureReminderService {
       required String titel,
       required DateTime start,
       required int fahrt,
-      bool gerechnetEinsetzen = false,
     }) {
+      // Nur fuer die Herkunftsangabe in der Meldung. Die Minuten selbst sind
+      // schon aufgeloest: TravelService.resolve und resolveTodo haben die
+      // gerechnete Zahl eingesetzt und ein ausdrueckliches „Keine" stehen
+      // lassen. Hier noch einmal einzusetzen hiesse, dieses Nein zu
+      // uebergehen — genau daran krankte es, solange To-dos den Unterschied
+      // nicht ausdruecken konnten.
       final gemerkt = gerechnet[id];
-      // Bei Terminen hat TravelService.resolve die gerechnete Zahl schon
-      // eingesetzt — und dabei ein ausdrueckliches „Keine" stehen lassen.
-      // Eine 0 heisst dort also wirklich „da faehrt man nicht hin", und
-      // sie hier zu ueberschreiben hiesse, den Benutzer zu uebergehen.
-      // To-dos kennen den Unterschied nicht: ihre 0 heisst „nichts
-      // eingetragen", und dann darf die gerechnete Zahl ueberhaupt erst
-      // eine Meldung entstehen lassen.
-      final dauer =
-          gerechnetEinsetzen ? (gemerkt?.minuten ?? fahrt) : fahrt;
+      final dauer = fahrt;
       if (dauer <= 0) return;
       if (start.isAfter(grenze)) return;
 
@@ -296,7 +301,6 @@ class DepartureReminderService {
         start: DateTime(
             tag.year, tag.month, tag.day, std, t.scheduledStartMinute ?? 0),
         fahrt: t.travelMinutesBefore,
-        gerechnetEinsetzen: true,
       );
     }
 
@@ -394,9 +398,10 @@ class DepartureReminderService {
         final termine = weckerAn
             ? plan(
                 events: TravelService.resolveAll(alleTermine),
-                todos: alleTodos,
+                todos: TravelService.resolveTodos(alleTodos),
                 now: jetzt,
                 leadMinutes: lead,
+                // Nur fuer die Herkunft in der Meldung („mit Verkehr").
                 gerechnet: Fahrtplaner.alle(),
               )
             : const <Abfahrt>[];
@@ -484,11 +489,9 @@ class DepartureReminderService {
       termine = plan(
         events: TravelService.resolveAll(
             [...await LocalService.getAllEvents(), ...await _icsTermine()]),
-        todos: await LocalService.getAllTodos(),
+        todos: TravelService.resolveTodos(await LocalService.getAllTodos()),
         now: DateTime.now(),
         leadMinutes: vorlauf,
-        // Was gemerkt ist, nicht neu gerechnet: die Diagnose soll zeigen,
-        // womit der Wecker gerade steht, und nicht nebenbei etwas aendern.
         gerechnet: Fahrtplaner.alle(),
       );
     } catch (e) {

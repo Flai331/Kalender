@@ -52,6 +52,11 @@ void main() {
         actualStart: DateTime(2026, 3, 2, 17, 31),
         pausedMinutes: 4,
         address: 'Markt 2',
+        // Beides, wie bei einem aufgeloesten To-do: das Eingestellte wird
+        // gespeichert und kommt in die Vorlage, das Aufgeloeste steht fuer
+        // die Anzeige daneben.
+        travelBeforeOverride: 15,
+        travelAfterOverride: 25,
         travelMinutesBefore: 15,
         travelMinutesAfter: 25,
         dueWindowStartHour: 9,
@@ -119,8 +124,11 @@ void main() {
     test('beim To-do die Einstellungen, nicht der Platz im Kalender', () {
       final v = vonTodo(einkauf());
       expect(v.felder['estimatedMinutes'], 90);
-      expect(v.felder['travelMinutesBefore'], 15);
-      expect(v.felder['travelMinutesAfter'], 25);
+      // Das Eingestellte gehoert in die Vorlage, nicht das Aufgeloeste:
+      // sonst fror die gerechnete Fahrzeit von damals in ihr ein.
+      expect(v.felder['travelBeforeOverride'], 15);
+      expect(v.felder['travelAfterOverride'], 25);
+      expect(v.felder.containsKey('travelMinutesBefore'), isFalse);
       expect(v.felder['dueWindowStartHour'], 9);
       expect(v.felder['contextMode'], TodoContextMode.freeTime.name);
       expect(v.felder['requiredCalendarId'], 'app');

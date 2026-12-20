@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/calendar_event.dart';
+import '../models/todo.dart';
 import '../models/travel_times.dart';
 import 'fahrtplaner.dart';
 
@@ -219,9 +220,8 @@ class TravelService {
       // „Keine" sticht sie aber: wer auf 0 stellt, sagt „da fahre ich nicht
       // hin", und dann ist jede gerechnete Zahl eine falsche Antwort auf
       // eine Frage, die niemand gestellt hat.
-      travelMinutesBefore: eingestellt == 0
-          ? 0
-          : _first([Fahrtplaner.fuer(event.id)?.minuten, eingestellt]),
+      travelMinutesBefore:
+          _seite(eingestellt, Fahrtplaner.fuer(event.id)?.minuten),
       // Nur die Hinfahrt: wohin man danach faehrt, weiss die App nicht.
       travelMinutesAfter: _first([own.after, inherited.after]),
     );
@@ -229,4 +229,30 @@ class TravelService {
 
   static List<CalendarEvent> resolveAll(Iterable<CalendarEvent> events) =>
       events.map(resolve).toList();
+
+  /// Eine Seite der Rechnung: das Gerechnete gewinnt, ein ausdrueckliches
+  /// „Keine" (0) sticht es.
+  static int _seite(int? eingestellt, int? gerechnet) =>
+      eingestellt == 0 ? 0 : _first([gerechnet, eingestellt]);
+
+  /// Setzt die geltenden Zeiten ins To-do ein.
+  ///
+  /// Dieselbe Regel wie beim Termin — nur gilt sie hier **auf beiden
+  /// Seiten**. Ein To-do mit Adresse ist eine Besorgung, und von der kommt
+  /// man auf demselben Weg zurueck; wohin man nach einem Termin faehrt,
+  /// weiss die App dagegen nicht. Die Rueckfahrt ist also die Hinfahrt
+  /// rueckwaerts und keine eigene Messung.
+  ///
+  /// Wie bei [resolve] wird das Ergebnis nicht gespeichert: in der
+  /// Datenbank steht nur, was der Mensch eingestellt hat.
+  static Todo resolveTodo(Todo todo) {
+    final gerechnet = Fahrtplaner.fuer(todo.id)?.minuten;
+    return todo.copyWith(
+      travelMinutesBefore: _seite(todo.travelBeforeOverride, gerechnet),
+      travelMinutesAfter: _seite(todo.travelAfterOverride, gerechnet),
+    );
+  }
+
+  static List<Todo> resolveTodos(Iterable<Todo> todos) =>
+      todos.map(resolveTodo).toList();
 }

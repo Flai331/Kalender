@@ -14,6 +14,7 @@ import '../models/todo_liste.dart';
 import '../models/vorlage.dart';
 import '../models/week_note.dart';
 import '../models/app_category.dart';
+import 'travel_service.dart';
 
 class LocalService {
   static late AppDatabase _db;
@@ -79,13 +80,23 @@ class LocalService {
 
   // ── Todos ────────────────────────────────────────────────────────────────
 
+  /// Ein To-do verlaesst die Datenbank nie unaufgeloest.
+  ///
+  /// [TravelService.resolveTodo] steht an **jeder** der vier Stellen, an
+  /// denen hier eines entsteht. Sonst muesste jeder Aufrufer daran denken,
+  /// und genau das ging schief: Block, Ziehen und Einplanung rechneten mit
+  /// den eingetragenen Minuten weiter, waehrend der Wecker die gerechnete
+  /// Zahl schon kannte. Die Wochenansicht loest zusaetzlich bei jedem
+  /// Zeichnen auf — eine frisch gerechnete Zahl soll sofort stehen, und der
+  /// Stream meldet sich dafuer nicht. Das macht nichts doppelt: aufgeloest
+  /// wird immer aus dem Eingestellten, nie aus dem Ergebnis.
   static Stream<List<Todo>> unscheduledTodos() {
     return (_db.select(_db.todosCache)
           ..where((t) => t.userId.equals(_uid)))
         .watch()
         .map((rows) => rows
-            .map((r) =>
-                Todo.fromJson(jsonDecode(r.data) as Map<String, dynamic>))
+            .map((r) => TravelService.resolveTodo(
+                Todo.fromJson(jsonDecode(r.data) as Map<String, dynamic>)))
             .where((t) => t.scheduledDate == null && !t.isCompleted)
             .toList()
           ..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
@@ -97,8 +108,8 @@ class LocalService {
           ..where((t) => t.userId.equals(_uid)))
         .watch()
         .map((rows) => rows
-            .map((r) =>
-                Todo.fromJson(jsonDecode(r.data) as Map<String, dynamic>))
+            .map((r) => TravelService.resolveTodo(
+                Todo.fromJson(jsonDecode(r.data) as Map<String, dynamic>)))
             .where((t) =>
                 t.scheduledDate != null &&
                 !t.scheduledDate!.isBefore(start) &&
@@ -374,7 +385,8 @@ class LocalService {
           ..where((t) => t.userId.equals(_uid)))
         .get();
     return rows
-        .map((r) => Todo.fromJson(jsonDecode(r.data) as Map<String, dynamic>))
+        .map((r) => TravelService.resolveTodo(
+            Todo.fromJson(jsonDecode(r.data) as Map<String, dynamic>)))
         .toList();
   }
 
@@ -383,7 +395,8 @@ class LocalService {
           ..where((t) => t.id.equals(id) & t.userId.equals(_uid)))
         .get();
     if (rows.isEmpty) return null;
-    return Todo.fromJson(jsonDecode(rows.first.data) as Map<String, dynamic>);
+    return TravelService.resolveTodo(
+        Todo.fromJson(jsonDecode(rows.first.data) as Map<String, dynamic>));
   }
 
   /// Offene To-dos, die auf einen Tag VOR [day] eingeplant sind.
