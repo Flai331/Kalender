@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../models/calendar_event.dart';
 import '../models/ics_source.dart';
+import 'geraete_kalender_service.dart';
 
 const _uuid = Uuid();
 
@@ -161,6 +162,32 @@ class IcsService {
     return source;
   }
 
+  /// Nimmt einen Kalender des Handys in die Liste auf.
+  ///
+  /// Er bekommt die Farbe, die er auf dem Handy schon hat — so sieht die
+  /// Woche gleich vertraut aus. Aendern laesst sie sich danach wie bei
+  /// jedem anderen Kalender.
+  static Future<IcsSource> addGeraet(String kalenderId, String name,
+      {int? farbe}) async {
+    final sources = await getSources();
+    final source = IcsSource(
+      id: _uuid.v4(),
+      name: name.trim().isEmpty ? 'Handy-Kalender' : name.trim(),
+      url: GeraeteKalenderService.urlFuer(kalenderId),
+      color: farbe,
+    );
+    sources.add(source);
+    await saveSources(sources);
+    return source;
+  }
+
+  /// Welche Kalender des Handys schon in der Liste stehen.
+  static Set<String> geraeteIds(Iterable<IcsSource> sources) => {
+        for (final s in sources)
+          if (GeraeteKalenderService.istGeraet(s))
+            GeraeteKalenderService.kalenderIdAus(s.url),
+      };
+
   static Future<void> removeSource(String id) async {
     final sources = await getSources();
     sources.removeWhere((s) => s.id == id);
@@ -215,6 +242,7 @@ class IcsService {
     final name = source.name.trim();
     if (name.isNotEmpty) return name;
     if (source.isFile) return 'Datei';
+    if (GeraeteKalenderService.istGeraet(source)) return 'Handy-Kalender';
     return Uri.tryParse(source.url)?.host ?? 'Kalender';
   }
 
@@ -222,6 +250,12 @@ class IcsService {
   /// eine leere, aber gueltige Antwort ist in Ordnung.
   static Future<({List<CalendarEvent> events, bool ok})> _fetchSource(
       IcsSource source) async {
+    // Ein Kalender des Handys kommt nicht aus dem Netz, sondern aus dem
+    // Kalenderspeicher von Android. Er bringt seine Termine schon fertig
+    // mit — zu parsen gibt es da nichts.
+    if (GeraeteKalenderService.istGeraet(source)) {
+      return GeraeteKalenderService.events(source);
+    }
     try {
       final String raw;
       if (source.isFile) {

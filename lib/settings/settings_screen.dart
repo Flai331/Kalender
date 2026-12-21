@@ -18,6 +18,7 @@ import '../services/backup_service.dart';
 import '../services/daylight_service.dart';
 import '../services/fahrt_service.dart';
 import '../services/fahrtplaner.dart';
+import '../services/geraete_kalender_service.dart';
 import '../services/feedback_service.dart';
 import '../services/ics_service.dart';
 import '../services/local_service.dart';
@@ -419,6 +420,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ));
   }
 
+  /// Wie [_gespeichert], aber mit eigenem Text.
+  void _melden(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(text, style: const TextStyle(color: Colors.white)),
+        backgroundColor: AppColors.card,
+        duration: const Duration(seconds: 3),
+      ));
+  }
+
   // ── Fahrzeit vom Standort ─────────────────────────────────────────────────
 
   Future<void> _ladeFahrzeit() async {
@@ -744,6 +756,168 @@ class _SettingsScreenState extends State<SettingsScreen> {
     0xFFE040FB, 0xFFFF4081, 0xFF795548, 0xFF607D8B,
   ];
 
+  /// Kalender des Handys aussuchen und aufnehmen.
+  ///
+  /// Nur die noch nicht aufgenommenen stehen zur Wahl. Wer einen wieder
+  /// loswerden will, nimmt ihn oben aus der Liste heraus — das ist
+  /// derselbe Weg wie bei einem Abo.
+  Future<void> _addGeraet() async {
+    var recht = await GeraeteKalenderService.rechtStand();
+    if (recht != Kalenderrecht.da) {
+      recht = await GeraeteKalenderService.rechtHolen();
+    }
+    if (!mounted) return;
+    if (recht != Kalenderrecht.da) {
+      await _kalenderRechtFehlt(recht);
+      return;
+    }
+
+    setState(() => _sourcesLoading = true);
+    final kalender = await GeraeteKalenderService.kalender();
+    if (!mounted) return;
+    setState(() => _sourcesLoading = false);
+
+    final schon = IcsService.geraeteIds(_sources);
+    final offen = kalender.where((k) => !schon.contains(k.id)).toList();
+    if (kalender.isEmpty) {
+      _melden('Auf dem Handy ist kein Kalender eingerichtet.');
+      return;
+    }
+    if (offen.isEmpty) {
+      _melden('Alle Kalender des Handys sind schon dabei.');
+      return;
+    }
+
+    final gewaehlt = <String>{};
+    final nehmen = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setzen) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: const Text('Kalender des Handys',
+              style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 4),
+                  child: Text(
+                      'Die App liest sie nur — sie schreibt nichts in den '
+                      'Kalender des Handys zurück.',
+                      style: TextStyle(
+                          color: AppColors.textSecondary, fontSize: 12)),
+                ),
+                ...offen.map((k) {
+                  final farbe =
+                      k.farbe != null ? Color(k.farbe!) : AppColors.primary;
+                  final unten = [
+                    if (k.konto != null && k.konto!.isNotEmpty) k.konto!,
+                    if (k.versteckt) 'auf dem Handy ausgeblendet',
+                  ].join(' · ');
+                  return CheckboxListTile(
+                    value: gewaehlt.contains(k.id),
+                    onChanged: (an) => setzen(() {
+                      if (an == true) {
+                        gewaehlt.add(k.id);
+                      } else {
+                        gewaehlt.remove(k.id);
+                      }
+                    }),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    activeColor: AppColors.primary,
+                    secondary: Container(
+                      width: 14,
+                      height: 14,
+                      decoration:
+                          BoxDecoration(color: farbe, shape: BoxShape.circle),
+                    ),
+                    title: Text(k.name,
+                        style: const TextStyle(
+                            color: AppColors.textPrimary, fontSize: 14)),
+                    subtitle: unten.isEmpty
+                        ? null
+                        : Text(unten,
+                            style: const TextStyle(
+                                color: AppColors.textSecondary, fontSize: 11),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                  );
+                }),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Abbrechen',
+                  style: TextStyle(color: AppColors.textSecondary)),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white),
+              child: const Text('Hinzufügen'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (nehmen != true || gewaehlt.isEmpty) return;
+
+    setState(() => _sourcesLoading = true);
+    for (final k in offen.where((k) => gewaehlt.contains(k.id))) {
+      await IcsService.addGeraet(k.id, k.name, farbe: k.farbe);
+    }
+    // Ein Abruf gilt sonst noch 15 Minuten. Der neue Kalender soll aber
+    // gleich in der Woche stehen.
+    IcsService.pufferLeeren();
+    await _loadSources();
+    if (!mounted) return;
+    _melden(gewaehlt.length == 1
+        ? 'Kalender hinzugefügt'
+        : '${gewaehlt.length} Kalender hinzugefügt');
+  }
+
+  /// Ohne das Recht geht es nicht weiter — und nach einem Nein fragt
+  /// Android kein zweites Mal. Dann hilft nur noch der Weg ueber die
+  /// Einstellungen der App.
+  Future<void> _kalenderRechtFehlt(Kalenderrecht recht) async {
+    final hin = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Kein Zugriff auf die Kalender',
+            style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
+        content: const Text(
+            'Android gibt die Kalender des Handys nur mit Erlaubnis heraus. '
+            'Sie lässt sich in den Einstellungen der App unter '
+            '„Berechtigungen“ → „Kalender“ nachtragen.\n\n'
+            'Die App liest die Kalender nur, sie schreibt nichts hinein.',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Später',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white),
+            child: const Text('Einstellungen'),
+          ),
+        ],
+      ),
+    );
+    if (hin == true) await GeraeteKalenderService.einstellungenOeffnen();
+  }
+
   /// Alles, was zu einem Kalender einstellbar ist. Das Ein- und Ausblenden
   /// sitzt als Schalter in der Zeile selbst — das ist das, was man dort
   /// erwartet.
@@ -875,6 +1049,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+
+  /// Was unter dem Namen eines Kalenders steht.
+  ///
+  /// Bei einem Abo die Adresse, bei einem Kalender des Handys dagegen nicht
+  /// seine Kennung — `device:17` sagt niemandem etwas.
+  String _quellenZeile(IcsSource src) =>
+      GeraeteKalenderService.istGeraet(src) ? 'Kalender des Handys' : src.url;
 
   /// Setzt die Farbe eines Kalenders; null nimmt die eigene Farbe weg.
   Future<void> _setColor(IcsSource src, int? farbe) async {
@@ -1215,7 +1396,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: Icon(
                           src.isFile
                               ? Icons.insert_drive_file_outlined
-                              : Icons.calendar_month_outlined,
+                              : GeraeteKalenderService.istGeraet(src)
+                                  ? Icons.smartphone
+                                  : Icons.calendar_month_outlined,
                           color: Colors.white,
                           size: 14,
                         ),
@@ -1234,8 +1417,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           aus
                               ? 'Ausgeblendet'
                               : src.infoOnly
-                                  ? 'Nur zur Info · ${src.url}'
-                                  : src.url,
+                                  ? 'Nur zur Info · ${_quellenZeile(src)}'
+                                  : _quellenZeile(src),
                           style: TextStyle(
                               color: src.infoOnly && !aus
                                   ? AppColors.primaryLight
@@ -1335,6 +1518,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _addGeraet,
+                        icon: const Icon(Icons.smartphone, size: 16),
+                        label: const Text('Handy',
+                            style: TextStyle(fontSize: 13)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1365,8 +1564,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           color: AppColors.primary, strokeWidth: 2)),
                 )
               else
-                ..._sources.map((src) =>
-                    _travelTile(src.id, src.name, Icons.cloud_outlined)),
+                ..._sources.map((src) => _travelTile(
+                    src.id,
+                    src.name,
+                    GeraeteKalenderService.istGeraet(src)
+                        ? Icons.smartphone
+                        : Icons.cloud_outlined)),
             ],
           ),
           const SizedBox(height: 16),

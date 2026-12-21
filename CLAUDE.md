@@ -92,6 +92,9 @@ Gerät (drift). Kein Server, kein Konto. Hauptbereiche:
   (`_openCalendarOptions`)
 - Neue Felder in `IcsSource` brauchen in `fromJson` einen Vorgabewert, der
   den Altbestand richtig stellt (`visible: … ?? true`)
+- Der dritte Knopf „Handy" nimmt die **Kalender des Geräts** auf. Sie sind
+  danach ganz normale Zeilen in derselben Liste — siehe „Die Kalender des
+  Handys"
 
 ### Wochennotizen (notes_screen.dart)
 - Wochenziele sind **abhakbar** (`WeekGoal{text, done}`). Vorher stand dort
@@ -157,6 +160,8 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Diagnose stürzt ab, statt zu berichten | `getNotificationChannels()` wirft bei unbekannter Wichtigkeit; ohne Plattform wirft jeder Plugin-Aufruf | jede Nachfrage in `ReminderService` fängt selbst und gibt `null`/leer |
 | Keine einzige geplante Meldung, `show()` geht | `tz.local` ist ein `late`-Feld ohne Vorgabe → `LateInitializationError` beim Rechnen des Zeitpunkts, falls `initializeTimeZones()` nicht lief (eigener Isolate, geänderte Startreihenfolge) | `ReminderService.zeitpunkt()` rechnet in `tz.UTC` — gleicher Moment, kein `late` |
 | „Das Stellen schlägt fehl", aber wo? | Der Fehler von `zonedSchedule` landete nur im Protokoll | `diagnose()` macht einen echten Stellversuch und zeigt `PlatformException [code] Text` im Bericht |
+| Kalender des Handys bleibt leer, obwohl Termine drin sind | nur `READ_CALENDAR` im Manifest — das Plugin verlangt für `listCalendars`/`listEvents` die volle Stufe, und Android vergibt sie nur mit beiden Einträgen | `READ_CALENDAR` **und** `WRITE_CALENDAR` ins Manifest, obwohl nur gelesen wird |
+| Nach einer Sicherung auf einem anderen Handy antwortet ein Kalender nicht | `device:<id>` zeigt auf eine Kennung, die nur auf dem alten Gerät galt | die Zeile entfernen und den Kalender über „Handy" neu aufnehmen |
 | Termin/Todo landet nicht in der Ansicht | Screen schreibt nicht über `LocalService` | `LocalService.saveEvent/saveTodo` (wie in `week_screen.dart`) |
 | To-do verschwindet nach dem Löschen einer Liste | `listeId` zeigt auf eine Liste, die es nicht mehr gibt | `ListenService.echteListe` fällt auf die Standardliste zurück; `loeschen` hängt zusätzlich wirklich um |
 | „Neuer Ordner" legt nichts an | Ein Ordner ist nur der Name an seinen Listen — ohne Liste gibt es ihn nicht | Ordner im Menü einer Liste anlegen (`inOrdner`), nicht für sich |
@@ -379,6 +384,56 @@ verschobener fremder Dienst sperrte danach wieder den eigenen Tag.
 
 **Kein Migrationsschritt** — die Termine liegen als JSON im Cache, fehlendes
 `infoOnly` liest sich als `false`, Altbestand redet also weiter mit.
+
+## Die Kalender des Handys (`services/geraete_kalender_service.dart`)
+
+Was im Google-, Samsung- oder SIM-Kalender des Handys steht, liest die App
+seit 12/2026 mit. **Nur lesen** — sie schreibt nichts zurück.
+
+So ein Kalender ist für den Rest der App eine `IcsSource` wie jedes Abo,
+nur mit `device:<kalenderId>` als Adresse statt `https://…`. Das ist der
+ganze Trick: Farbe, Ausblenden, „nur zur Info", die An- und Abfahrtszeiten
+je Kalender, das Zusammenführen in der Woche, der Aktualisieren-Knopf und
+die Meldung „… hat nicht geantwortet" gelten damit ohne eine Zeile neuen
+Code auch für ihn.
+
+| Was | Wo |
+|-----|-----|
+| Adresse erkennen und bauen | `GeraeteKalenderService.istGeraet / urlFuer / kalenderIdAus` |
+| Abzweig beim Abruf | `IcsService._fetchSource` — `device:` geht in den Kalenderspeicher statt ins Netz |
+| Aufnehmen | `IcsService.addGeraet(kalenderId, name, farbe:)` |
+| Auswahl in den Einstellungen | `_addGeraet` (Knopf „Handy" neben „URL" und „Datei") |
+| Termin umrechnen | `GeraeteKalenderService.ausEvent` (rein gerechnet, deshalb prüfbar) |
+
+- **Beide Berechtigungen stehen im Manifest**, obwohl nur gelesen wird:
+  `listCalendars` und `listEvents` verlangen im Plugin die volle Stufe
+  (`CalendarAccessLevel.full`), und die gibt Android nur mit
+  `READ_CALENDAR` **und** `WRITE_CALENDAR`
+- Das Plugin löst **Serien schon in einzelne Termine auf**. Jede
+  Wiederholung bekommt ihre eigene Kennung (`dev_<instanceId>`), alle teilen
+  sich `outlookEventId = eventId` — daran hängt die Fahrzeit der ganzen
+  Serie (`TravelService.seriesKeyOf`)
+- `source: 'ics'` heißt in dieser App schlicht **importiert**. Daran hängt,
+  dass die Zeiten im `TravelService` liegen und nicht am Termin
+  (`storesOwnTimes`)
+- Gelesen wird ein **Fenster**: `rueckblick` 180 Tage, `vorausschau` 400
+  Tage. Ein Abo bringt immer alles mit, der Kalenderspeicher muss gefragt
+  werden — und „alles" wären bei einer täglichen Serie über zehn Jahre
+  ein paar tausend Termine. Wer weiter zurückblättert, sieht von dort
+  nichts
+- Abgesagte Termine (`EventStatus.canceled`) fallen weg. Auf dem Handy
+  ausgeblendete Kalender stehen trotzdem zur Wahl — sonst suchte man sie
+  hier vergebens; in der Auswahl steht es dabei
+- Der Ort des Termins wird zur `address` und damit zum Kandidaten für die
+  gerechnete Fahrzeit — genau das war bei den Abos lange der Fehler (siehe
+  „Woher die Adresse kommt")
+- Alles, was zum Plugin geht, lässt sich umlenken (`eventsHaken`,
+  `kalenderHaken`, `rechtHolenHaken`, `rechtStandHaken`, dazu
+  `haekenZurueck()` im `setUp`). Unter dem Plugin liegt ein echtes Android,
+  im Test gibt es keins
+- Schreiben ist **ausdrücklich nicht gebaut**: zwei Richtungen, Konflikte
+  und die Frage, in welchen Kalender überhaupt. Das wäre ein eigener
+  Schritt
 
 ## Listen und Ordner für To-dos (`models/todo_liste.dart`, `services/listen_service.dart`, `todos/listen_schublade.dart`)
 
@@ -873,7 +928,8 @@ Zahl statt der eingestellten Minuten. Vier Schichten, jede für sich prüfbar:
 
 **Woher die Adresse kommt.** Bei einem eigenen Termin aus dem Feld „Adresse
 oder Karten-Link“, bei einem Abo-Termin aus `LOCATION` der ICS-Datei
-(`IcsService._build`). Steht dort nichts, ist der Termin kein Kandidat und
+(`IcsService._build`), bei einem Termin aus dem Kalender des Handys aus
+`Event.location` (`GeraeteKalenderService.ausEvent`). Steht dort nichts, ist der Termin kein Kandidat und
 es wird **nichts** gerechnet — kein Schlüssel und kein Schalter ändert daran
 etwas. Das ist die erste Stelle, an der man nachsieht, wenn „die Anfahrt
 nicht im Kalender steht“.

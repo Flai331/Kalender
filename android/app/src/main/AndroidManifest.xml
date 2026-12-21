@@ -12,6 +12,13 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Die Kalender des Handys lesen (Google, Samsung, SIM). Nur lesen:
+         die App schreibt nichts hinein. WRITE_CALENDAR steht trotzdem hier,
+         weil das Plugin fuer das Auflisten von Kalendern und Terminen die
+         volle Stufe verlangt und Android diese nur mit beiden Eintraegen
+         vergibt. Android fragt dafuer einmal nach ("Kalender"). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
     <!-- Selbst-Update: die App übergibt die geladene APK an den Android-Installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 
