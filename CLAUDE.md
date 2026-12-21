@@ -980,9 +980,15 @@ und Einplanung rechneten mit den eingetragenen Minuten weiter. Das war von
 außen nicht zu verstehen: der Wecker klingelte früher, als der Block breit
 war. Jetzt gilt sie überall, und zwar **hin und zurück**: ein To-do mit
 Adresse ist eine Besorgung, und von der kommt man denselben Weg zurück. Die
-Rückfahrt ist also die Hinfahrt rückwärts, keine eigene Messung — beim
-**Termin** bleibt die Abfahrt dagegen eingestellt, denn wohin man danach
-fährt, weiß die App nicht.
+Rückfahrt ist also die Hinfahrt rückwärts, keine eigene Messung.
+
+**Beim Termin genauso.** Auch dort steht die gerechnete Zahl jetzt auf
+beiden Seiten. Das ist eine Annahme: wohin man nach einem Termin fährt,
+weiß die App nicht — nach Hause, weiter zum nächsten, woanders hin. Sie
+stimmt für den häufigen Fall und ist allemal näher dran als gar nichts.
+Wer es anders braucht, stellt die Abfahrt auf **Keine**; das hält, je
+Seite getrennt. Eine eigene Rückfahrt zu rechnen hätte den doppelten
+Verbrauch gekostet und das Ziel raten müssen.
 
 Dazu brauchte das To-do erst den dritten Zustand. `travelMinutesBefore` ist
 ein `int` mit Vorgabe 0, und 0 hieß beides: „nichts eingetragen" und

@@ -214,16 +214,22 @@ class TravelService {
     final own = ownTimesOf(event);
     final inherited = inheritedFor(event);
     final eingestellt = _firstOrNull([own.before, inherited.before]);
+    final eingestelltZurueck = _firstOrNull([own.after, inherited.after]);
+    final gerechnet = Fahrtplaner.fuer(event.id)?.minuten;
     return event.copyWith(
       // Die gerechnete Fahrzeit steht ueber der eingestellten Zahl — sie ist
       // die einzige, die den wirklichen Weg kennt. Ein ausdrueckliches
       // „Keine" sticht sie aber: wer auf 0 stellt, sagt „da fahre ich nicht
       // hin", und dann ist jede gerechnete Zahl eine falsche Antwort auf
       // eine Frage, die niemand gestellt hat.
-      travelMinutesBefore:
-          _seite(eingestellt, Fahrtplaner.fuer(event.id)?.minuten),
-      // Nur die Hinfahrt: wohin man danach faehrt, weiss die App nicht.
-      travelMinutesAfter: _first([own.after, inherited.after]),
+      travelMinutesBefore: _seite(eingestellt, gerechnet),
+      // Dieselbe Zahl fuer den Rueckweg: dieselbe Strecke, andersherum.
+      // Das ist eine Annahme — wohin man nach einem Termin faehrt, weiss
+      // die App nicht. Sie stimmt fuer den haeufigen Fall (von zu Hause
+      // hin und wieder zurueck) und ist allemal naeher dran als gar nichts.
+      // Wer danach woanders hin muss, stellt die Abfahrt von Hand ein; eine
+      // eingestellte Zahl bleibt auch hier stehen, sobald sie 0 ist.
+      travelMinutesAfter: _seite(eingestelltZurueck, gerechnet),
     );
   }
 

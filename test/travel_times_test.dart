@@ -334,9 +334,25 @@ void main() {
       expect(TravelService.resolve(e).travelMinutesBefore, 0);
     });
 
-    test('die Abfahrt bleibt eingestellt', () {
-      // Wohin man nach einem Termin faehrt, weiss die App nicht.
+    test('die Rückfahrt bekommt dieselbe Zahl', () {
+      // Dieselbe Strecke, andersherum. Eine Annahme — aber eine, die für
+      // den häufigen Fall stimmt und allemal näher dran ist als nichts.
       Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
+      expect(TravelService.resolve(eigener(after: 10)).travelMinutesAfter, 23);
+      expect(TravelService.resolve(eigener()).travelMinutesAfter, 23,
+          reason: 'auch ohne eingestellte Abfahrt');
+    });
+
+    test('„Keine" gilt auch für die Rückfahrt, je Seite getrennt', () {
+      // Wer danach woanders hin muss, stellt die Abfahrt auf 0 — und dann
+      // soll dort nichts stehen, auch wenn die Hinfahrt gerechnet ist.
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
+      final e = TravelService.resolve(eigener(after: 0));
+      expect(e.travelMinutesAfter, 0);
+      expect(e.travelMinutesBefore, 23, reason: 'die Hinfahrt bleibt');
+    });
+
+    test('ohne gerechnete Zahl bleibt die eingestellte Abfahrt', () {
       expect(TravelService.resolve(eigener(after: 10)).travelMinutesAfter, 10);
     });
   });
