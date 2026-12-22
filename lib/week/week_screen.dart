@@ -17,6 +17,7 @@ import '../services/place_reminder_service.dart';
 import '../services/shift_service.dart';
 import '../services/category_service.dart';
 import '../services/fahrtplaner.dart';
+import '../services/todo_freigabe_service.dart';
 import '../services/travel_service.dart';
 import '../services/widget_service.dart';
 import '../services/ics_service.dart';
@@ -27,6 +28,7 @@ import '../todos/todo_status_dialog.dart';
 import '../widgets/feedback_button.dart';
 import '../week/event_status_dialog.dart';
 import '../week/event_edit_screen.dart';
+import '../week/todo_freigabe_zeile.dart';
 import '../week/travel_override_dialog.dart';
 import '../todos/todo_edit_screen.dart';
 import 'nachholen.dart';
@@ -203,6 +205,7 @@ class WeekScreenState extends State<WeekScreen> {
     // zeichnen. Die Termine selbst haben sich nicht geaendert, der Stream
     // meldet also nichts.
     TravelService.revision.addListener(_onTravelChanged);
+    TodoFreigabe.revision.addListener(_onTravelChanged);
     CategoryService.revision.addListener(_onTravelChanged);
     // Eine frisch gerechnete Fahrzeit aendert, wie breit der Anfahrtsstreifen
     // am Termin liegt — auch dafuer meldet der Stream nichts.
@@ -597,14 +600,29 @@ class WeekScreenState extends State<WeekScreen> {
       final overlaps = todoBlockStart < evEnd && todoBlockEnd > evStart;
       if (overlaps && !_todoDropAllowed(event)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-              'Nicht erlaubt: "${event.title}" blockiert diesen Zeitraum.',
-              style: const TextStyle(color: Colors.white),
-            ),
-            backgroundColor: Colors.redAccent,
-            duration: const Duration(seconds: 3),
-          ));
+          // Der Knopf an der Meldung: wer hier haengenbleibt, will fast
+          // immer genau diesen einen Termin freigeben — und nicht erst den
+          // Termin antippen, um den Schalter zu suchen. Danach laeuft das
+          // Ablegen von selbst weiter.
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+              content: Text(
+                'Nicht erlaubt: "${event.title}" blockiert diesen Zeitraum.',
+                style: const TextStyle(color: Colors.white),
+              ),
+              backgroundColor: Colors.redAccent,
+              duration: const Duration(seconds: 6),
+              action: SnackBarAction(
+                label: 'Erlauben',
+                textColor: Colors.white,
+                onPressed: () async {
+                  await TodoFreigabe.setTermin(event.id, true);
+                  if (!mounted) return;
+                  await _onTodoDrop(todo, day, hour, minute);
+                },
+              ),
+            ));
         }
         return;
       }
@@ -659,6 +677,13 @@ class WeekScreenState extends State<WeekScreen> {
                 Text(event.description,
                     style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
               ],
+              // Ein Termin nur zur Kenntnis blockiert ohnehin nichts.
+              if (!event.infoOnly)
+                TodoFreigabeZeile(
+                  event: event,
+                  kalenderName: _kalenderName(event),
+                  kalenderErlaubt: _kalenderErlaubt(event),
+                ),
             ],
           ),
           actions: [
@@ -702,12 +727,8 @@ class WeekScreenState extends State<WeekScreen> {
       }
       // An-/Abfahrt ohne Übernahme: der Termin bleibt am Abonnement.
       if (action == 'travel') {
-        final match =
-            _icsSources.where((s) => s.id == event.icsSourceId).toList();
-        final name =
-            match.isNotEmpty ? match.first.name : 'Importierter Kalender';
         if (!mounted) return;
-        await TravelOverrideDialog.show(context, event, name);
+        await TravelOverrideDialog.show(context, event, _kalenderName(event));
         return;
       }
       if (action == 'edit') {
@@ -1724,9 +1745,17 @@ class WeekScreenState extends State<WeekScreen> {
     if (mounted) setState(() { _icsSources = sources; _outlookAllowTodoDrop = outlook; });
   }
 
-  bool _todoDropAllowed(CalendarEvent event) {
-    // Ein Termin nur zur Kenntnis verbietet gar nichts.
-    if (event.infoOnly) return true;
+  /// Darf hier ein To-do hinein?
+  ///
+  /// Den Ausschlag gibt der Termin selbst, dann seine Serie, und erst zuletzt
+  /// der Kalender ([_kalenderErlaubt]). Frueher entschied allein der
+  /// Kalender — wer ein To-do neben einen einzelnen Termin legen wollte,
+  /// musste die Schranke fuer alle seine Termine aufmachen.
+  bool _todoDropAllowed(CalendarEvent event) =>
+      TodoFreigabe.darfHinein(event, kalender: _kalenderErlaubt(event));
+
+  /// Was der Kalender des Termins sagt — die unterste Ebene der Kette.
+  bool _kalenderErlaubt(CalendarEvent event) {
     if (event.source == 'app') return true;
     if (event.source == 'outlook') return _outlookAllowTodoDrop;
     if (event.source == 'ics' && event.icsSourceId != null) {
@@ -1734,6 +1763,12 @@ class WeekScreenState extends State<WeekScreen> {
       return src?.allowTodoDrop ?? false;
     }
     return false;
+  }
+
+  /// Wie der Kalender eines importierten Termins heisst.
+  String _kalenderName(CalendarEvent event) {
+    final match = _icsSources.where((s) => s.id == event.icsSourceId).toList();
+    return match.isNotEmpty ? match.first.name : 'Importierter Kalender';
   }
 
   @override
@@ -1744,6 +1779,7 @@ class WeekScreenState extends State<WeekScreen> {
     SnapState.zugLaeuft.removeListener(_zugGeaendert);
     _randzug.halt();
     TravelService.revision.removeListener(_onTravelChanged);
+    TodoFreigabe.revision.removeListener(_onTravelChanged);
     CategoryService.revision.removeListener(_onTravelChanged);
     Fahrtplaner.revision.removeListener(_onTravelChanged);
     HardwareKeyboard.instance.removeHandler(_onKey);

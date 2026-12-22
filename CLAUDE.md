@@ -89,7 +89,9 @@ Gerät (drift). Kein Server, kein Konto. Hauptbereiche:
   Bis 11/2026 hing an dieser Stelle `allowTodoDrop` — eine Einstellung, die
   nur ein Tooltip erklärte, den man am Handy nie sieht
 - Farbe und "Todos hineinziehen" sitzen im Dialog hinter dem Namen
-  (`_openCalendarOptions`)
+  (`_openCalendarOptions`). „Todos hineinziehen" ist seit 12/2026 nur noch
+  die **Vorgabe**: einzelne Termine können abweichen, siehe „Wer darf in
+  einen Termin hinein"
 - Neue Felder in `IcsSource` brauchen in `fromJson` einen Vorgabewert, der
   den Altbestand richtig stellt (`visible: … ?? true`)
 - Der dritte Knopf „Handy" nimmt die **Kalender des Geräts** auf. Sie sind
@@ -160,6 +162,8 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Diagnose stürzt ab, statt zu berichten | `getNotificationChannels()` wirft bei unbekannter Wichtigkeit; ohne Plattform wirft jeder Plugin-Aufruf | jede Nachfrage in `ReminderService` fängt selbst und gibt `null`/leer |
 | Keine einzige geplante Meldung, `show()` geht | `tz.local` ist ein `late`-Feld ohne Vorgabe → `LateInitializationError` beim Rechnen des Zeitpunkts, falls `initializeTimeZones()` nicht lief (eigener Isolate, geänderte Startreihenfolge) | `ReminderService.zeitpunkt()` rechnet in `tz.UTC` — gleicher Moment, kein `late` |
 | „Das Stellen schlägt fehl", aber wo? | Der Fehler von `zonedSchedule` landete nur im Protokoll | `diagnose()` macht einen echten Stellversuch und zeigt `PlatformException [code] Text` im Bericht |
+| „Nicht erlaubt: … blockiert diesen Zeitraum" und kein Ausweg | bis 12/2026 entschied das allein `IcsSource.allowTodoDrop` — ganzer Kalender oder gar nicht | `TodoFreigabe` entscheidet je Termin; der Knopf „Erlauben" an der Meldung gibt den einen Termin frei |
+| Der Schalter an der Serie wirkt nicht | am einzelnen Vorkommen stand noch ein älterer Wert, und der sticht die Serie | `TodoFreigabeZeile._setzen` löscht beim Schreiben auf Serien-Ebene den Wert am Vorkommen |
 | Kalender des Handys bleibt leer, obwohl Termine drin sind | nur `READ_CALENDAR` im Manifest — das Plugin verlangt für `listCalendars`/`listEvents` die volle Stufe, und Android vergibt sie nur mit beiden Einträgen | `READ_CALENDAR` **und** `WRITE_CALENDAR` ins Manifest, obwohl nur gelesen wird |
 | Nach einer Sicherung auf einem anderen Handy antwortet ein Kalender nicht | `device:<id>` zeigt auf eine Kennung, die nur auf dem alten Gerät galt | die Zeile entfernen und den Kalender über „Handy" neu aufnehmen |
 | Termin/Todo landet nicht in der Ansicht | Screen schreibt nicht über `LocalService` | `LocalService.saveEvent/saveTodo` (wie in `week_screen.dart`) |
@@ -384,6 +388,46 @@ verschobener fremder Dienst sperrte danach wieder den eigenen Tag.
 
 **Kein Migrationsschritt** — die Termine liegen als JSON im Cache, fehlendes
 `infoOnly` liest sich als `false`, Altbestand redet also weiter mit.
+
+## Wer darf in einen Termin hinein (`services/todo_freigabe_service.dart`)
+
+Zieht man ein To-do auf einen Zeitraum, in dem ein Termin liegt, kam bis
+12/2026 „Nicht erlaubt: … blockiert diesen Zeitraum" — und zwar
+entschieden vom **Kalender**. Wer ein To-do neben einen einzelnen fremden
+Termin legen wollte, hatte nur die Wahl zwischen „gar nichts verschieben"
+und „die Schranke für alle Termine dieses Kalenders aufmachen". Jetzt
+entscheidet der Termin.
+
+Drei Ebenen, die genauere gewinnt — dieselbe Kette wie bei den Fahrzeiten:
+
+1. der einzelne Termin (`TodoFreigabe.fuerTermin`)
+2. die Serie — alle Vorkommen mit derselben UID (`fuerSerie`)
+3. der Kalender (`IcsSource.allowTodoDrop`, beim eigenen immer ja)
+
+- Entschieden wird in `TodoFreigabe.darfHinein(event, kalender: …)`. Was
+  der Kalender sagt, reicht die Wochenansicht herein
+  (`_kalenderErlaubt`) — der Dienst kennt die Quellen nicht
+- Die Werte liegen **neben** dem Termin, in den Einstellungen, aus demselben
+  Grund wie die Fahrzeiten: ein importierter Termin wird bei jedem Abruf neu
+  gelesen, ein Schreiben daran wäre beim nächsten Abruf weg
+- `null` wird nicht gespeichert (`_put` räumt den Eintrag weg), sonst wüchse
+  die Einstellung mit jedem Zurücksetzen auf „Vorgabe"
+- **Nur zur Info sticht alles**: so ein Termin nimmt an der Planung nicht
+  teil, er verbietet also auch nichts — selbst mit einem ausdrücklichen
+  „blockiert" daran
+- Eingestellt wird am Termin: `TodoFreigabeZeile` (`week/todo_freigabe_zeile.dart`)
+  sitzt im Dialog, der beim Antippen eines importierten Termins aufgeht.
+  Bei einer Serie steht die **Serie** vorgewählt — das ist fast immer
+  gemeint. Wer dort etwas wählt, löscht damit auch einen älteren Wert am
+  einzelnen Vorkommen, sonst sähe der Schalter aus, als täte er nichts
+- Der schnellere Weg ist die Meldung selbst: sie trägt den Knopf
+  **„Erlauben"**, der genau diesen einen Termin freigibt und das Ablegen
+  gleich zu Ende führt
+- Nach jeder Änderung zählt `TodoFreigabe.revision` hoch; die Wochenansicht
+  hängt mit `_onTravelChanged` daran und zeichnet neu
+- Eigene Termine blockieren nach wie vor **nie** von sich aus. Der Dienst
+  könnte es (die Kette kennt sie), es gibt dafür nur noch keine
+  Einstellung im Termin-Formular
 
 ## Die Kalender des Handys (`services/geraete_kalender_service.dart`)
 

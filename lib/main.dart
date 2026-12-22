@@ -17,6 +17,7 @@ import 'places/place_suggest_screen.dart';
 import 'services/place_reminder_service.dart';
 import 'services/reminder_service.dart';
 import 'services/category_service.dart';
+import 'services/todo_freigabe_service.dart';
 import 'services/travel_service.dart';
 import 'services/widget_service.dart';
 import 'week/week_screen.dart' show WeekScreen, WeekScreenState;
@@ -58,6 +59,7 @@ void main() async {
   // ohne await auskommt und in build aufgerufen werden kann. Die
   // gerechneten Fahrzeiten gehoeren mit dazu: resolve zieht sie dort heraus.
   await TravelService.load();
+  await TodoFreigabe.load();
   await Fahrtplaner.load();
 
   // Namen und Farben der Kategorien; ohne sie zeigen Termine und Todos nur

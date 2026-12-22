@@ -976,7 +976,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               style: TextStyle(
                                   color: AppColors.textPrimary, fontSize: 13)),
                           Text(
-                              'To-dos lassen sich auf Termine dieses Kalenders ziehen',
+                              'To-dos lassen sich auf Termine dieses Kalenders '
+                              'ziehen. Einzelne Termine können davon '
+                              'abweichen — das stellt man am Termin selbst ein.',
                               style: TextStyle(
                                   color: AppColors.textSecondary,
                                   fontSize: 11)),
