@@ -29,6 +29,7 @@ import '../todos/todo_status_dialog.dart';
 import '../widgets/feedback_button.dart';
 import '../week/event_status_dialog.dart';
 import '../week/event_edit_screen.dart';
+import '../week/todo_blatt.dart';
 import '../week/todo_freigabe_zeile.dart';
 import '../week/travel_override_dialog.dart';
 import '../todos/todo_edit_screen.dart';
@@ -84,6 +85,20 @@ class WeekScreenState extends State<WeekScreen> {
   /// Siehe [_belegteZeitenHeute].
   (DateTime, List<Zeitblock>)? _belegtHeute;
   List<Todo> _unscheduled = [];
+
+  /// Das To-do, das gerade auf seinen Platz wartet.
+  ///
+  /// Ein Tipp in der Leiste nimmt es in die Hand, der naechste Tipp im
+  /// Kalender setzt es ab. Dazwischen darf man scrollen, blättern und
+  /// umschalten — genau das kann ein Zug mit dem Finger nicht, und bei
+  /// vielen To-dos ging die Sucherei deshalb hin und her.
+  Todo? _inDerHand;
+
+  /// So viele Kacheln stehen höchstens in der Leiste.
+  ///
+  /// Darueber hinaus hiesse seitwaerts suchen. Der Rest steht hinter der
+  /// letzten Kachel im grossen Blatt — untereinander und mit Suche.
+  static const _maxKacheln = 8;
 
   /// Auf welche Liste die Todo-Leiste gefiltert ist. `null` heisst: alle.
   /// Nur hier gemerkt, nicht gespeichert — ein Filter ist ein Handgriff,
@@ -1235,7 +1250,14 @@ class WeekScreenState extends State<WeekScreen> {
                 style: TextStyle(color: AppColors.textDisabled, fontSize: 12)),
           );
         }
-        return Container(
+        return GestureDetector(
+          // Ein Wisch nach oben holt das grosse Blatt. Waagerecht scrollt
+          // die Kachelreihe weiter — die beiden kommen sich nicht ins
+          // Gehege.
+          onVerticalDragEnd: (d) {
+            if ((d.primaryVelocity ?? 0) < -120) _blattOeffnen();
+          },
+          child: Container(
           height: 72,
           color: AppColors.surface,
           child: Column(
@@ -1243,7 +1265,9 @@ class WeekScreenState extends State<WeekScreen> {
             children: [
               _poolKopf(alle.length),
               Expanded(
-                child: _unscheduled.isEmpty
+                child: _inDerHand != null
+                    ? _handLeiste()
+                    : _unscheduled.isEmpty
                     ? Align(
                         alignment: Alignment.centerLeft,
                         child: Padding(
@@ -1260,21 +1284,162 @@ class WeekScreenState extends State<WeekScreen> {
               ),
             ],
           ),
-        );
+        ));
       },
     );
+  }
+
+  /// Nimmt ein To-do in die Hand — oder legt es zurueck, wenn es schon
+  /// drin liegt.
+  void _inDieHand(Todo todo) {
+    setState(() => _inDerHand = _inDerHand?.id == todo.id ? null : todo);
+  }
+
+  /// Setzt das To-do aus der Hand an der angetippten Stelle ab.
+  Future<void> _ausDerHand(DateTime tag, int stunde, int minute) async {
+    final todo = _inDerHand;
+    if (todo == null) return;
+    setState(() => _inDerHand = null);
+    await _onTodoDrop(todo, tag, stunde, minute);
+  }
+
+  /// Das grosse Blatt mit allen offenen To-dos.
+  Future<void> _blattOeffnen() async {
+    final gewaehlt = await TodoBlatt.zeigen(context, _unscheduled);
+    if (gewaehlt == null || !mounted) return;
+    setState(() => _inDerHand = gewaehlt);
+  }
+
+  /// Die Zeile, solange ein To-do in der Hand liegt.
+  ///
+  /// Sie tritt an die Stelle der Kacheln: gewaehlt ist gewaehlt, und der
+  /// Platz dafuer wird hier gebraucht.
+  Widget _handLeiste() {
+    final todo = _inDerHand!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 2, 4, 4),
+      child: Row(
+        children: [
+          Expanded(
+            // Der Name fuehrt zum Status-Dialog: anhalten, abhaken und so
+            // weiter sind damit nicht verloren, nur einen Tipp weiter.
+            // Eigener Aufbau statt _TodoChip: der misst sich nach seinem
+            // Inhalt, und ein langer Titel lief hier ueber den Rand.
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _onTodoTap(todo),
+              child: Row(
+                children: [
+                  const Icon(Icons.pan_tool_alt_outlined,
+                      size: 16, color: AppColors.primary),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(todo.title,
+                            style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        Text('${todo.estimatedMinutes} min',
+                            style: const TextStyle(
+                                color: AppColors.textDisabled,
+                                fontSize: 10)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            onPressed: _freienPlatzSuchen,
+            child: const Text('Freier Platz',
+                style: TextStyle(color: AppColors.primary, fontSize: 12)),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _inDerHand = null),
+            child: const Padding(
+              padding: EdgeInsets.all(6),
+              child: Icon(Icons.close, size: 18,
+                  color: AppColors.textDisabled),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Sucht den naechsten Platz, der zur Dauer passt, und legt das To-do
+  /// aus der Hand dorthin.
+  ///
+  /// Dieselbe Suche, die liegengebliebene To-dos nachholt: sie laesst
+  /// Termine frei, achtet auf An- und Abfahrt und auf die erlaubten
+  /// Wochentage, und sie schaut bis zu 30 Tage voraus.
+  Future<void> _freienPlatzSuchen() async {
+    final todo = _inDerHand;
+    if (todo == null) return;
+    final jetzt = DateTime.now();
+    final heute = DateTime(jetzt.year, jetzt.month, jetzt.day);
+    final slot = await _findNextValidSlot(
+        todo,
+        heute,
+        Nachholen.fruehestens(jetzt.hour * 60 + jetzt.minute),
+        await _holeVorrat());
+    if (!mounted) return;
+    if (slot == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+            content: Text('In den naechsten 30 Tagen ist kein Platz frei, '
+                'der lang genug ist.')));
+      return;
+    }
+    final (tag, minute) = slot;
+    final start = minute + todo.travelMinutesBefore;
+    await _ausDerHand(tag, (start ~/ 60).clamp(0, 23), start % 60);
+    if (!mounted) return;
+    // Mitspringen: sonst landet es in einer Woche, die man nicht sieht,
+    // und es sieht aus, als waere nichts passiert.
+    setState(() {
+      _selectedDay = tag;
+      _weekStart = _getWeekStart(tag);
+      _month = DateTime(tag.year, tag.month, 1);
+      _initStreams();
+    });
+    final wann = tag.add(Duration(minutes: start));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+          content: Text('${todo.title} \u2014 ${_fmt(wann)}')));
   }
 
   /// Die Reihe Todo-Chips in der Leiste. Eigene Methode, damit der leere
   /// Fall daneben stehen kann, ohne die Reihe zu verschachteln.
   Widget _poolChips() {
+    // Mehr als acht hiesse seitwaerts suchen. Der Rest steht hinter der
+    // letzten Kachel im Blatt — untereinander und mit Suche.
+    final zeigt = _unscheduled.length > _maxKacheln
+        ? _unscheduled.take(_maxKacheln).toList()
+        : _unscheduled;
+    final rest = _unscheduled.length - zeigt.length;
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      itemCount: _unscheduled.length,
+      itemCount: zeigt.length + (rest > 0 ? 1 : 0),
       separatorBuilder: (context, index) => const SizedBox(width: 6),
       itemBuilder: (ctx, i) {
-        final todo = _unscheduled[i];
+        if (i == zeigt.length) return _mehrKachel(rest);
+        final todo = zeigt[i];
         return LongPressDraggable<Todo>(
           data: todo,
           // Ohne diese beiden blieb das feine Raster nach einem
@@ -1309,7 +1474,10 @@ class WeekScreenState extends State<WeekScreen> {
             child: _TodoChip(todo: todo),
           ),
           child: GestureDetector(
-            onTap: () => _onTodoTap(todo),
+            // Antippen nimmt es in die Hand. Der Status-Dialog haengt
+            // danach am Namen in der Handleiste: die Leiste ist zum
+            // Einplanen da, und das war bisher nur mit Ziehen zu haben.
+            onTap: () => _inDieHand(todo),
             child: _TodoChip(
               todo: todo,
               onToggleDone: () => _toggleTodoDone(todo),
@@ -1320,12 +1488,42 @@ class WeekScreenState extends State<WeekScreen> {
     );
   }
 
+  /// Die letzte Kachel: wie viele nicht mehr hineinpassen, und der Weg
+  /// ins grosse Blatt.
+  Widget _mehrKachel(int rest) {
+    return GestureDetector(
+      onTap: _blattOeffnen,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.unfold_more, size: 16,
+                color: AppColors.primary),
+            const SizedBox(width: 4),
+            Text('+$rest',
+                style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Die Kopfzeile der Todo-Leiste: Hinweis, und — sobald es mehr als eine
   /// Liste gibt — der Filter auf eine davon.
   ///
   /// Wer nie eine zweite Liste anlegt, sieht hier nichts Neues.
   Widget _poolKopf(int gesamt) {
     final mehrere = ListenService.alle.length > 1;
+    final inDerHand = _inDerHand != null;
     return SizedBox(
       height: 20,
       child: Padding(
@@ -1334,18 +1532,22 @@ class WeekScreenState extends State<WeekScreen> {
           children: [
             Expanded(
               child: Text(
-                  mehrere
-                      ? 'TODOS – lange halten & ziehen'
-                      : 'TODOS – Haken erledigt, lange halten & ziehen',
-                  style: const TextStyle(
-                      color: AppColors.textDisabled,
+                  inDerHand
+                      ? 'WOHIN? TIPPE IN DEN KALENDER'
+                      : mehrere
+                          ? 'TODOS – antippen, dann in den Kalender'
+                          : 'TODOS – Haken erledigt, antippen zum Einplanen',
+                  style: TextStyle(
+                      color: inDerHand
+                          ? AppColors.primary
+                          : AppColors.textDisabled,
                       fontSize: 9,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.5),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis),
             ),
-            if (mehrere) _poolFilter(gesamt),
+            if (!inDerHand && mehrere) _poolFilter(gesamt),
           ],
         ),
       ),
@@ -1602,6 +1804,8 @@ class WeekScreenState extends State<WeekScreen> {
                                           onTodoTap: _onTodoTap,
                                           onTodoToggleDone: _toggleTodoDone,
                                           onTodoDroppedOnEvent: _onTodoDroppedOnEvent,
+                                          tippModus: _inDerHand != null,
+                                          onLeerTipp: _ausDerHand,
                                         ),
                                       );
                                     }),
@@ -1717,6 +1921,8 @@ class WeekScreenState extends State<WeekScreen> {
                                         onTodoTap: _onTodoTap,
                                         onTodoToggleDone: _toggleTodoDone,
                                         onTodoDroppedOnEvent: _onTodoDroppedOnEvent,
+                                        tippModus: _inDerHand != null,
+                                        onLeerTipp: _ausDerHand,
                                       ),
                                     ),
                                   ],

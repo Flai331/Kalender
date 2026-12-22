@@ -682,6 +682,40 @@ einen Platz. Ein **ausgeblendetes** Abo liefert ebenfalls keine Termine; der
 To-do-Bildschirm schreibt das unter die Auswahl, statt es die Planung
 ausbaden zu lassen.
 
+## Ein To-do in die Hand nehmen (`week_screen`, `week/todo_blatt.dart`)
+
+Die Leiste unter der Woche war eine Reihe Kacheln zum langen Halten und
+Ziehen. Bei zwanzig offenen To-dos hiess Einplanen: seitwaerts durch die
+Leiste suchen, dann im Kalender zur Stunde scrollen — und weil ein Zug mit
+dem Finger beides nicht gleichzeitig kann, dazwischen hin und her. Vier
+Wege fuehren jetzt hinein, und alle enden an derselben Stelle:
+
+| Weg | Wo | Was passiert |
+|-----|-----|-----|
+| Antippen | Kachel in der Leiste | nimmt das To-do **in die Hand** (`_inDerHand`), nochmal antippen legt es zurueck |
+| Tippen | irgendwo in den Kalender | setzt es ab (`_ausDerHand` → `_onTodoDrop`), gerastet wie beim Ziehen |
+| Freier Platz | Knopf in der Handleiste | `_findNextValidSlot` sucht bis 30 Tage voraus, die Ansicht springt mit |
+| Wisch nach oben / `+N` | Leiste | `TodoBlatt` — alle untereinander, mit Suche; ein Tipp legt es in die Hand |
+
+**Das Ziehen bleibt.** Fuer den kurzen Weg ist es schneller, und es setzt
+ein To-do auch direkt auf einen Termin (`_onTodoDroppedOnEvent`) — das kann
+der Tipp nicht.
+
+**Warum eine Flaeche ueber der ganzen Spalte.** Liegt etwas in der Hand,
+legt `WeekDayColumn` (`tippModus`) ein `Positioned.fill` **ueber** alle
+Bloecke. Sonst muesste man zwischen den Terminen zielen, und in einem vollen
+Tag ist dort nichts zu treffen. Es faengt nur Tipps ab: Scrollen und
+Blaettern gehen weiter, und genau das ist der Sinn der Sache — zwischen
+Waehlen und Absetzen darf man sich bewegen.
+
+**Hoechstens acht Kacheln** (`_maxKacheln`), danach eine Kachel `+N` ins
+Blatt. Mehr hiesse wieder seitwaerts suchen.
+
+**Der Status-Dialog haengt am Namen in der Handleiste**, nicht mehr an der
+Kachel: die Leiste ist zum Einplanen da, und das war bisher nur mit Ziehen
+zu haben. Anhalten, abhaken und so weiter sind damit einen Tipp weiter, nicht
+verloren.
+
 ### Den ersten Platz bekommt die App selbst
 
 Ein gebundenes To-do (`Terminbindung.brauchtErstenPlatz`) bleibt **nicht** in

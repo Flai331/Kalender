@@ -121,6 +121,16 @@ class WeekDayColumn extends StatefulWidget {
   final List<CalendarEvent> allDayEvents;
   final bool showHeader;
 
+  /// Ein To-do liegt in der Hand und wartet auf seinen Platz.
+  ///
+  /// Dann faengt eine Flaeche ueber der ganzen Spalte jeden Tipp ab — auch
+  /// den auf einen Termin. Sonst muesste man zwischen den Bloecken zielen,
+  /// und gerade in einem vollen Tag ist dort kaum etwas frei.
+  final bool tippModus;
+
+  /// Wohin das To-do aus der Hand soll.
+  final void Function(DateTime day, int hour, int minute)? onLeerTipp;
+
   const WeekDayColumn({
     super.key,
     required this.day,
@@ -138,6 +148,8 @@ class WeekDayColumn extends StatefulWidget {
     this.onTodoDroppedOnEvent,
     this.allDayEvents = const [],
     this.showHeader = true,
+    this.tippModus = false,
+    this.onLeerTipp,
   });
 
   @override
@@ -344,6 +356,17 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
     return result;
   }
 
+  /// Der Tipp in die Spalte, wenn ein To-do in der Hand liegt.
+  ///
+  /// Dasselbe Raster wie beim Ziehen: wer auf 13:07 tippt, meint halb eins
+  /// oder eins, nicht sieben nach.
+  void _handleTipp(Offset globalOffset) {
+    final snapped = _gerasteteMinute(globalOffset);
+    if (snapped == null) return;
+    widget.onLeerTipp?.call(
+        widget.day, widget.startHour + snapped ~/ 60, snapped % 60);
+  }
+
   void _handleDrop(Object data, Offset globalOffset) {
     final snapped = _gerasteteMinute(globalOffset);
     if (snapped == null) return;
@@ -469,6 +492,17 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
                   // Zuletzt und damit ueber allem: der Platzhalter muss
                   // sichtbar sein, auch wenn an der Stelle schon etwas steht.
                   _vorschauSchicht(totalWidth),
+
+                  // Liegt ein To-do in der Hand, faengt diese Flaeche jeden
+                  // Tipp ab — auch den auf einen Termin. In einem vollen
+                  // Tag ist zwischen den Bloecken sonst nichts zu treffen.
+                  if (widget.tippModus)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) => _handleTipp(d.globalPosition),
+                      ),
+                    ),
                 ],
               );
             },
