@@ -95,87 +95,107 @@ class EventBlock extends StatelessWidget {
                     color: nurInfo ? color.withValues(alpha: 0.45) : color,
                     width: nurInfo ? 1 : 1.5),
           ),
-          padding: EdgeInsets.symmetric(horizontal: 6, vertical: polster),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          // Der Streifen links traegt die Farbe des Kalenders in voller
+          // Staerke. Flaeche und Rahmen sind blass — bei einem Kalender
+          // nur zur Kenntnis noch blasser —, und damit waren zwei
+          // Kalender nebeneinander kaum auseinanderzuhalten. Der Streifen
+          // kostet keine Breite: das Polster links geht von 6 auf 3
+          // zurueck, der Titel faengt genau da an wie vorher.
+          padding: EdgeInsets.fromLTRB(3, polster, 6, polster),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  if (isFixed)
-                    const Padding(
-                      padding: EdgeInsets.only(right: 3),
-                      child: Icon(Icons.lock, size: 10, color: AppColors.fixedTag),
-                    ),
-                  if (nurInfo)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 3),
-                      child: Icon(Icons.person_outline,
-                          size: 10, color: color.withValues(alpha: 0.8)),
-                    ),
-                  if (hasAddress && !nurInfo)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 3),
-                      child: Icon(Icons.location_on, size: 10, color: color.withValues(alpha: 0.8)),
-                    ),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 12,
-                        // Das Theme gibt 1.43 vor: 17 px Zeile in einem Block,
-                        // der bei 20 Minuten nur 15 px Platz hat. Der Titel
-                        // wurde damit unten abgeschnitten.
-                        height: 1.15,
-                        color: nurInfo ? color.withValues(alpha: 0.8) : color,
-                        fontWeight:
-                            nurInfo ? FontWeight.w500 : FontWeight.w600,
-                        decoration: status == EventStatus.done
-                            ? TextDecoration.lineThrough
-                            : null,
+              Padding(
+                padding: const EdgeInsets.only(right: 3),
+                child: SizedBox(width: 3, child: ColoredBox(color: color)),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                  Row(
+                    children: [
+                      if (isFixed)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 3),
+                          child: Icon(Icons.lock, size: 10, color: AppColors.fixedTag),
+                        ),
+                      if (nurInfo)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 3),
+                          child: Icon(Icons.person_outline,
+                              size: 10, color: color.withValues(alpha: 0.8)),
+                        ),
+                      if (hasAddress && !nurInfo)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 3),
+                          child: Icon(Icons.location_on, size: 10, color: color.withValues(alpha: 0.8)),
+                        ),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 12,
+                            // Das Theme gibt 1.43 vor: 17 px Zeile in
+                            // einem Block, der bei 20 Minuten nur 15 px
+                            // Platz hat. Der Titel wurde damit unten
+                            // abgeschnitten.
+                            height: 1.15,
+                            color: nurInfo
+                                ? color.withValues(alpha: 0.8)
+                                : color,
+                            fontWeight:
+                                nurInfo ? FontWeight.w500 : FontWeight.w600,
+                            decoration: status == EventStatus.done
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                          maxLines: titelZweizeilig ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      maxLines: titelZweizeilig ? 2 : 1,
+                      if (hakenInTitelzeile)
+                        _haken(status, color, height)
+                      else if (!hakenUnten && !nurInfo)
+                        _statusIcon(status),
+                    ],
+                  ),
+                  if (zeigeDauer)
+                    Text(
+                      dauerStr,
+                      style: TextStyle(
+                        fontSize: engesPolster ? 8 : 9,
+                        // 1.0 statt 1.15: die 1,4 px entscheiden darueber, ob
+                        // ein 30-Minuten-Termin seine Dauer zeigt. Buchstaben
+                        // mit Unterlaenge kommen hier nicht vor.
+                        height: 1.0,
+                        color: color.withValues(alpha: 0.85),
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  if (hakenInTitelzeile)
-                    _haken(status, color, height)
-                  else if (!hakenUnten && !nurInfo)
-                    _statusIcon(status),
+                  if (zeigeZeit)
+                    Text(
+                      zeitStr,
+                      style: TextStyle(
+                        fontSize: 9,
+                        height: 1.0,
+                        color: color.withValues(alpha: 0.6),
+                        fontWeight: FontWeight.w400,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  if (hakenUnten)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: _haken(status, color, height),
+                    ),
                 ],
               ),
-              if (zeigeDauer)
-                Text(
-                  dauerStr,
-                  style: TextStyle(
-                    fontSize: engesPolster ? 8 : 9,
-                    // 1.0 statt 1.15: die 1,4 px entscheiden darueber, ob
-                    // ein 30-Minuten-Termin seine Dauer zeigt. Buchstaben
-                    // mit Unterlaenge kommen hier nicht vor.
-                    height: 1.0,
-                    color: color.withValues(alpha: 0.85),
-                    fontWeight: FontWeight.w600,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              if (zeigeZeit)
-                Text(
-                  zeitStr,
-                  style: TextStyle(
-                    fontSize: 9,
-                    height: 1.0,
-                    color: color.withValues(alpha: 0.6),
-                    fontWeight: FontWeight.w400,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              if (hakenUnten)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: _haken(status, color, height),
-                ),
+            ),
             ],
           ),
         ),

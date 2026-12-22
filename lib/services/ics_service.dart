@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../models/calendar_event.dart';
 import '../models/ics_source.dart';
+import 'beschreibung.dart';
 import 'geraete_kalender_service.dart';
 
 const _uuid = Uuid();
@@ -373,7 +374,10 @@ class IcsService {
       return CalendarEvent(
         id: 'ics_${uid.hashCode.abs()}',
         title: summary,
-        description: _decode(p['DESCRIPTION'] ?? ''),
+        // Exchange schickt die Beschreibung als ganze HTML-Seite. Sie
+        // schon hier zu putzen heisst: wer den Termin uebernimmt,
+        // schreibt den Quelltext nicht in die eigene Datenbank.
+        description: Beschreibung.lesbar(_decode(p['DESCRIPTION'] ?? '')),
         address: ort.isEmpty ? null : ort,
         startTime: start,
         endTime: end,

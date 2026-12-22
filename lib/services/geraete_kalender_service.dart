@@ -2,6 +2,7 @@ import 'package:device_calendar_plus/device_calendar_plus.dart' as dc;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../models/calendar_event.dart';
+import 'beschreibung.dart';
 import '../models/ics_source.dart';
 
 /// Ein Kalender, der auf dem Handy selbst liegt.
@@ -172,7 +173,7 @@ class GeraeteKalenderService {
       // in einzelne Termine auf, und `instanceId` unterscheidet sie.
       id: 'dev_${e.instanceId}',
       title: titel.isEmpty ? 'Kein Titel' : titel,
-      description: e.description ?? '',
+      description: Beschreibung.lesbar(e.description ?? ''),
       // Der Ort ist die Adresse, aus der die Fahrzeit gerechnet wird. Ohne
       // sie waere der Termin fuer den Fahrtplaner kein Kandidat.
       address: ort.isEmpty ? null : ort,

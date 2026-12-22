@@ -17,6 +17,7 @@ import '../services/place_reminder_service.dart';
 import '../services/shift_service.dart';
 import '../services/category_service.dart';
 import '../services/fahrtplaner.dart';
+import '../services/beschreibung.dart';
 import '../services/todo_freigabe_service.dart';
 import '../services/travel_service.dart';
 import '../services/widget_service.dart';
@@ -657,6 +658,11 @@ class WeekScreenState extends State<WeekScreen> {
   Future<void> _onEventTap(CalendarEvent event) async {
     // ICS-Event: in App-Event konvertieren und bearbeiten
     if (event.source == 'ics') {
+      // Vorher stand hier manchmal „Importierter Kalender": die Liste der
+      // Quellen wird einmal beim Oeffnen der Woche geholt, und wer danach
+      // in den Einstellungen etwas aendert, sah den alten Stand. Ein Blick
+      // in die Einstellungen kostet nichts.
+      await _loadTodoDropSettings();
       if (!mounted) return;
       final action = await showDialog<String>(
         context: context,
@@ -664,7 +670,10 @@ class WeekScreenState extends State<WeekScreen> {
           backgroundColor: AppColors.surface,
           title: Text(event.title,
               style: const TextStyle(color: AppColors.textPrimary)),
-          content: Column(
+          // Scrollbar, weil eine lange Beschreibung den Inhalt sonst ueber
+          // die Knoepfe hinausschob: „Schliessen" lag dann mitten im Text.
+          content: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -672,9 +681,10 @@ class WeekScreenState extends State<WeekScreen> {
                 '${_fmt(event.startTime)} – ${_fmt(event.endTime)}',
                 style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
-              if (event.description.isNotEmpty) ...[
+              _kalenderZeile(event),
+              if (_beschreibung(event).isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(event.description,
+                Text(_beschreibung(event),
                     style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
               ],
               // Ein Termin nur zur Kenntnis blockiert ohnehin nichts.
@@ -685,7 +695,7 @@ class WeekScreenState extends State<WeekScreen> {
                   kalenderErlaubt: _kalenderErlaubt(event),
                 ),
             ],
-          ),
+          )),
           actions: [
             // Nicht „Abbrechen": der Schalter oben speichert sofort, und
             // dieser Knopf nimmt davon nichts zurueck. Er schliesst nur.
@@ -1770,7 +1780,56 @@ class WeekScreenState extends State<WeekScreen> {
   /// Wie der Kalender eines importierten Termins heisst.
   String _kalenderName(CalendarEvent event) {
     final match = _icsSources.where((s) => s.id == event.icsSourceId).toList();
-    return match.isNotEmpty ? match.first.name : 'Importierter Kalender';
+    if (match.isNotEmpty) {
+      final name = match.first.name.trim();
+      // Ein Abonnement ohne Namen hiess bisher gar nichts. quellenName
+      // macht daraus wenigstens die Adresse oder „Handy-Kalender".
+      return name.isEmpty ? IcsService.quellenName(match.first) : name;
+    }
+    if (event.source == 'outlook') return 'Outlook';
+    return 'Importierter Kalender';
+  }
+
+  /// Die Beschreibung, so dass ein Mensch sie lesen kann.
+  ///
+  /// Exchange schickt sie als ganze HTML-Seite. Im Tipp-Fenster stand dann
+  /// `<html><head><meta http-equiv=…` statt dessen, was drinsteht.
+  String _beschreibung(CalendarEvent event) =>
+      Beschreibung.lesbar(event.description);
+
+  /// Welcher Kalender diesen Termin macht: Punkt in seiner Farbe, Name.
+  ///
+  /// Die Farbe allein reichte nicht. Im Block steht sie blass im
+  /// Hintergrund, und bei einem Kalender nur zur Kenntnis noch blasser —
+  /// welcher Kalender den Termin schickt, war daran nicht zu erkennen.
+  Widget _kalenderZeile(CalendarEvent event) {
+    final farbe = event.calendarColor != null
+        ? Color(event.calendarColor!)
+        : AppColors.primary;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: farbe, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              _kalenderName(event),
+              style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
