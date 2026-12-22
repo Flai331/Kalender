@@ -17,6 +17,7 @@ import 'places/place_suggest_screen.dart';
 import 'services/place_reminder_service.dart';
 import 'services/reminder_service.dart';
 import 'services/category_service.dart';
+import 'services/ics_service.dart';
 import 'services/todo_freigabe_service.dart';
 import 'services/travel_service.dart';
 import 'services/widget_service.dart';
@@ -60,6 +61,9 @@ void main() async {
   // gerechneten Fahrzeiten gehoeren mit dazu: resolve zieht sie dort heraus.
   await TravelService.load();
   await TodoFreigabe.load();
+  // Der letzte Stand der Abonnements von der Platte: ohne ihn steht die
+  // Woche nach jedem Start leer da, bis sie geantwortet haben.
+  await IcsService.pufferLaden();
   await Fahrtplaner.load();
 
   // Namen und Farben der Kategorien; ohne sie zeigen Termine und Todos nur

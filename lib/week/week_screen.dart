@@ -222,6 +222,7 @@ class WeekScreenState extends State<WeekScreen> {
     // meldet also nichts.
     TravelService.revision.addListener(_onTravelChanged);
     TodoFreigabe.revision.addListener(_onTravelChanged);
+    IcsService.revision.addListener(_icsPufferNeu);
     CategoryService.revision.addListener(_onTravelChanged);
     // Eine frisch gerechnete Fahrzeit aendert, wie breit der Anfahrtsstreifen
     // am Termin liegt — auch dafuer meldet der Stream nichts.
@@ -323,7 +324,7 @@ class WeekScreenState extends State<WeekScreen> {
       _initStreams();
     });
     // Auch die Planung holt dann neu, nicht nur die Ansicht.
-    IcsService.pufferLeeren();
+    IcsService.pufferVeralten();
     final messenger = ScaffoldMessenger.of(context);
     try {
       final fehler = await _loadIcsEvents();
@@ -355,30 +356,46 @@ class WeekScreenState extends State<WeekScreen> {
   }
 
   /// Holt die Abo-Termine und gibt zurueck, welche Kalender stumm blieben.
+  ///
+  /// **Zweimal gezeichnet, wenn es etwas zu zeigen gibt.** Erst der letzte
+  /// Stand, ohne zu warten — beim Blaettern steht die Woche damit sofort
+  /// da, statt leer zu bleiben, bis ein langsamer Server geantwortet hat.
+  /// Gleich danach, was der Abruf bringt. Ist der Puffer frisch, ist das
+  /// dieselbe Liste und es aendert sich nichts.
   Future<List<IcsSource>> _loadIcsEvents() async {
+    final sofort = IcsService.letzterStand;
+    if (sofort != null && mounted) _zeigeIcs(sofort);
     final abruf = await IcsService.abrufen();
+    if (!mounted) return abruf.fehler;
+    _zeigeIcs(abruf);
+    return abruf.fehler;
+  }
+
+  /// Ein neuer Abruf ist da — auch wenn ihn jemand anders ausgeloest hat.
+  ///
+  /// Die Planung frischt den Puffer jede Viertelstunde auf. Ohne das hier
+  /// saehe die Woche davon nichts, solange niemand blaettert.
+  void _icsPufferNeu() {
+    final stand = IcsService.letzterStand;
+    if (stand != null && mounted) _zeigeIcs(stand);
+  }
+
+  /// Uebernimmt einen Abruf in die Ansicht.
+  ///
+  /// Was ein stummer Kalender zuletzt hergab, steht schon im Abruf selbst
+  /// (`IcsService.abrufen`) — hier wird nur noch ausgesiebt, was in den
+  /// sichtbaren Zeitraum hineinreicht. Eine Reise ueber den Monatswechsel
+  /// soll in beiden Monaten stehen, darum reicht hineinreichen.
+  void _zeigeIcs(Abruf abruf) {
     final start = _visibleStart;
     final end = _visibleEnd;
-    if (mounted) {
-      // Was ein stummer Kalender zuletzt hergab, bleibt stehen. Sonst
-      // leerte ein Netz-Aussetzer den Dienstplan, und das sieht genauso aus
-      // wie „heute nichts vor".
-      final stumm = abruf.fehler.map((s) => s.id).toSet();
-      // Mitgenommen wird alles, was in den Zeitraum hineinreicht: eine
-      // Reise ueber den Monatswechsel soll in beiden Monaten stehen.
-      bool sichtbar(CalendarEvent e) =>
-          e.startTime.isBefore(end) &&
-          !e.endTime.isBefore(start) &&
-          !_overriddenIcsIds.contains(e.id);
-      final alt = stumm.isEmpty
-          ? const <CalendarEvent>[]
-          : _icsEvents
-              .where((e) => stumm.contains(e.icsSourceId) && sichtbar(e));
-      setState(() {
-        _icsEvents = [...abruf.events.where(sichtbar), ...alt];
-      });
-    }
-    return abruf.fehler;
+    bool sichtbar(CalendarEvent e) =>
+        e.startTime.isBefore(end) &&
+        !e.endTime.isBefore(start) &&
+        !_overriddenIcsIds.contains(e.id);
+    setState(() {
+      _icsEvents = abruf.events.where(sichtbar).toList();
+    });
   }
 
   Future<void> _loadOverrides() async {
@@ -2047,6 +2064,7 @@ class WeekScreenState extends State<WeekScreen> {
     _randzug.halt();
     TravelService.revision.removeListener(_onTravelChanged);
     TodoFreigabe.revision.removeListener(_onTravelChanged);
+    IcsService.revision.removeListener(_icsPufferNeu);
     CategoryService.revision.removeListener(_onTravelChanged);
     Fahrtplaner.revision.removeListener(_onTravelChanged);
     HardwareKeyboard.instance.removeHandler(_onKey);

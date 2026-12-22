@@ -162,6 +162,10 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Als Kalender steht „Importierter Kalender" | `_icsSources` wird einmal beim Öffnen der Woche geholt; wer danach in den Einstellungen etwas ändert, sah den alten Stand | `_loadTodoDropSettings()` direkt vor `showDialog` |
 | Zwei Kalender sind nicht auseinanderzuhalten | Fläche 20 %, Rahmen 1,5 px — bei „nur zur Kenntnis" 10 % und 45 % | Streifen links im Block, volle Farbe (`event_block.dart`); Polster links von 6 auf 3, dann kostet er keine Breite |
 | Ein ganzer Block Code rutscht beim Patchen eine Ebene tiefer | `dart format` auf eine bestehende Datei formatiert **alles** um (166 Zeilen in `event_block.dart`) und frisst das BOM | Nie `dart format` auf eine ganze bestehende Datei — von Hand einrücken, Zeilenlängen mit Python prüfen |
+| Die Woche steht beim Blättern leer da | jeder Wechsel holte alle Abonnements neu aus dem Netz | Puffer in `IcsService.abrufen` (15 min), `letzterStand` sofort zeichnen |
+| Nach dem Start erst nichts, dann plötzlich alles | der Puffer lag nur im Speicher | `ics_puffer.json`, `pufferLaden()` in `main.dart` |
+| Abo-Termine stehen nach einem Start grau da | `CalendarEvent.toJson` speichert `calendarColor` nicht | beim Sichern eigens dazuschreiben (`IcsService._alsJson`) |
+| Ein ausgeblendeter Kalender ist noch eine Viertelstunde zu sehen | der Puffer wusste nichts von der Änderung | `saveSources` ruft `pufferVeralten()` |
 | Ein kaputter Termin, und kein Wecker steht mehr | `_einmalPlanen` hatte **ein** try um die ganze Schleife | je Meldung ein eigenes try/catch |
 | Kanal lauter stellen wirkt nicht | Wichtigkeit eines Kanals steht ab Anlage fest | je Stufe ein eigener `channelId` (`abfahrt_<id>`) |
 | Diagnose stürzt ab, statt zu berichten | `getNotificationChannels()` wirft bei unbekannter Wichtigkeit; ohne Plattform wirft jeder Plugin-Aufruf | jede Nachfrage in `ReminderService` fängt selbst und gibt `null`/leer |
@@ -433,6 +437,42 @@ Drei Ebenen, die genauere gewinnt — dieselbe Kette wie bei den Fahrzeiten:
 - Eigene Termine blockieren nach wie vor **nie** von sich aus. Der Dienst
   könnte es (die Kette kennt sie), es gibt dafür nur noch keine
   Einstellung im Termin-Formular
+
+## Wann die Abonnements wirklich geholt werden (`IcsService.abrufen`)
+
+Vorher lud **jeder** Wochenwechsel saemtliche Abonnements wieder aus dem
+Netz und las den Kalenderspeicher des Handys komplett durch. Bei einem
+langsamen Server stand die neue Woche solange leer da — und das sieht aus
+wie „heute nichts vor".
+
+Jetzt bedient sich `abrufen()` an einem Puffer:
+
+| Lage | Was passiert |
+|------|--------------|
+| Letzter Abruf juenger als `pufferFrist` (15 min) | kommt unveraendert zurueck, ohne Netz |
+| Kein Kalender hat geantwortet | kuerzere `fehlerFrist` (1 min), damit ein Funkloch nicht eine Viertelstunde nachwirkt |
+| Einzelne stumm | ihre Termine **vom letzten Mal** bleiben im Ergebnis — im Dienst, nicht erst in der Ansicht, damit Planung und Wecker sie auch haben |
+| `saveSources` (hinzufuegen, ausblenden, Farbe, entfernen) | Puffer gilt sofort nicht mehr |
+| Aktualisieren-Knopf | `pufferVeralten()` — holt neu, **behaelt** aber den letzten Stand |
+| Test | `pufferLeeren()` — wirft auch den letzten Stand weg |
+
+**Der letzte Stand liegt auf der Platte** (`ics_puffer.json`,
+`pufferSichern`/`pufferLaden`, beim Start aus `main.dart`). Ohne ihn stand
+die Woche nach jedem Start leer da, bis die Abonnements geantwortet hatten.
+Zwei Fallen stecken darin, beide abgedeckt: `CalendarEvent.toJson` speichert
+die **Kalenderfarbe nicht** (in der Datenbank haengt sie am Kalender), und
+ein zwischen zwei Starts **entfernter** Kalender darf nicht wieder
+auftauchen — beim Laden fliegt raus, wessen `icsSourceId` es nicht mehr
+gibt. Gesichert wird nur, was nicht laenger als `pufferRueckblick` (60 Tage)
+vorbei ist.
+
+**`IcsService.revision`** zaehlt bei jedem neuen Abruf hoch. Die Planung
+laeuft jede Minute und frischt den Puffer von selbst auf; ohne dieses Signal
+saehe die Wochenansicht davon nichts, solange niemand blaettert.
+
+In der Wochenansicht zeichnet `_loadIcsEvents` darum **zweimal**: erst
+`IcsService.letzterStand` ohne zu warten, dann das Ergebnis des Abrufs. Ist
+der Puffer frisch, ist beides dieselbe Liste.
 
 ## Die Kalender des Handys (`services/geraete_kalender_service.dart`)
 

@@ -126,23 +126,58 @@ END:VCALENDAR''';
 
   group('Der Puffer', () {
     test('ein zweiter Abruf kommt aus dem Puffer', () async {
+      // Darum geht es: vorher lud jeder Wochenwechsel alle Abonnements
+      // wieder aus dem Netz, und solange stand die Woche leer da.
       await IcsService.addFile(datei.path, 'Arbeit');
-      expect(await IcsService.gepufferteEvents(), hasLength(1));
+      expect((await IcsService.abrufen()).events, hasLength(1));
 
-      // Die Quelle verschwindet — der Puffer weiss davon nichts.
-      await IcsService.saveSources([]);
-      expect(await IcsService.gepufferteEvents(), hasLength(1));
+      // Die Datei verschwindet — der Puffer gilt trotzdem weiter.
+      await datei.delete();
+      expect((await IcsService.abrufen()).events, hasLength(1));
     });
 
-    test('pufferLeeren holt wirklich neu', () async {
-      // Das ist der Grund, warum der Knopf den Puffer wegwirft: sonst
-      // bekäme man 15 Minuten lang denselben Stand zurück.
+    test('eine Änderung an den Kalendern wirft ihn weg', () async {
+      // Sonst stünde ein ausgeblendeter Kalender noch eine Viertelstunde
+      // in der Woche, und ein neuer käme erst später dazu.
       await IcsService.addFile(datei.path, 'Arbeit');
       expect(await IcsService.gepufferteEvents(), hasLength(1));
 
       await IcsService.saveSources([]);
-      IcsService.pufferLeeren();
       expect(await IcsService.gepufferteEvents(), isEmpty);
+    });
+
+    test('pufferVeralten holt neu, lässt den Stummen aber stehen',
+        () async {
+      await IcsService.addFile(datei.path, 'Arbeit');
+      expect((await IcsService.abrufen()).events, hasLength(1));
+
+      // Die Datei ist weg, der Kalender bleibt in der Liste: genau der
+      // Fall, in dem ein Kalender gerade nicht antwortet.
+      await datei.delete();
+      IcsService.pufferVeralten();
+      final zweiter = await IcsService.abrufen();
+      expect(zweiter.fehler.map((s) => s.name), ['Arbeit']);
+      expect(zweiter.events, hasLength(1),
+          reason: 'der letzte Stand eines stummen Kalenders bleibt stehen');
+    });
+
+    test('pufferLeeren wirft auch den letzten Stand weg', () async {
+      await IcsService.addFile(datei.path, 'Arbeit');
+      expect((await IcsService.abrufen()).events, hasLength(1));
+
+      await datei.delete();
+      IcsService.pufferLeeren();
+      final zweiter = await IcsService.abrufen();
+      expect(zweiter.fehler, hasLength(1));
+      expect(zweiter.events, isEmpty);
+    });
+
+    test('letzterStand gibt es erst nach dem ersten Abruf', () async {
+      expect(IcsService.letzterStand, isNull);
+      await IcsService.addFile(datei.path, 'Arbeit');
+      await IcsService.abrufen();
+      expect(IcsService.letzterStand?.events, hasLength(1));
+      expect(IcsService.pufferAlter, lessThan(const Duration(seconds: 5)));
     });
   });
 }

@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart'
+    show ValueNotifier, visibleForTesting;
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../models/calendar_event.dart';
@@ -61,32 +66,169 @@ class IcsService {
   /// Wie lange ein Abruf wiederverwendet wird.
   static const Duration pufferFrist = Duration(minutes: 15);
 
-  static List<CalendarEvent> _puffer = const [];
+  /// Wie lange, wenn **kein einziger** Kalender geantwortet hat.
+  ///
+  /// Kurz: ein Funkloch dauert selten eine Viertelstunde, und solange der
+  /// Puffer gilt, versucht es die App gar nicht erst wieder.
+  static const Duration fehlerFrist = Duration(minutes: 1);
+
+  static Abruf? _letzter;
   static DateTime? _pufferStand;
+  static bool _ganzStumm = false;
+
+  /// Zaehlt bei jedem neuen Abruf hoch.
+  ///
+  /// Die Planung laeuft jede Minute und frischt den Puffer dabei von selbst
+  /// auf. Ohne dieses Signal saehe die Wochenansicht davon nichts und
+  /// zeigte bis zum naechsten Blaettern den alten Stand.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
+  /// Der letzte Abruf, ohne zu warten — null, wenn es noch keinen gab.
+  ///
+  /// Dafuer da, dass die Wochenansicht sofort etwas zeichnen kann und erst
+  /// danach nachholt, was sich geaendert hat.
+  static Abruf? get letzterStand => _letzter;
+
+  /// Wie alt der letzte Abruf ist. Null, wenn es keinen gibt.
+  static Duration? get pufferAlter => _pufferStand == null
+      ? null
+      : DateTime.now().difference(_pufferStand!);
 
   /// Die Abo-Termine aus dem Puffer, hoechstens [pufferFrist] alt.
   ///
   /// Fuer alles, was **regelmaessig** rechnet statt zu zeichnen: die Planung
-  /// laeuft jede Minute, ein Abruf je Minute waere unverschaemt. Schlaegt der
-  /// Abruf fehl, bleibt der letzte Stand stehen — mit alten Terminen zu
-  /// rechnen ist besser, als den Kalender fuer leer zu halten.
+  /// laeuft jede Minute, ein Abruf je Minute waere unverschaemt.
   static Future<List<CalendarEvent>> gepufferteEvents() async {
-    final stand = _pufferStand;
-    if (stand != null && DateTime.now().difference(stand) < pufferFrist) {
-      return _puffer;
-    }
+    final uebernommen = await overriddenIds();
     try {
-      _puffer = await fetchEventsOhneUebernommene();
-      _pufferStand = DateTime.now();
+      return ohneUebernommene((await abrufen()).events, uebernommen);
     } catch (_) {
-      // Letzter Stand bleibt.
+      // Letzter Stand bleibt: mit alten Terminen zu rechnen ist besser,
+      // als den Kalender fuer leer zu halten.
+      return ohneUebernommene(
+          List.of(_letzter?.events ?? const <CalendarEvent>[]), uebernommen);
     }
-    return _puffer;
   }
 
-  /// Nur fuer Tests und fuer „jetzt wirklich neu holen".
+  /// Nur fuer Tests: wirft auch den letzten Stand weg.
   static void pufferLeeren() {
-    _puffer = const [];
+    _letzter = null;
+    _pufferStand = null;
+    _ganzStumm = false;
+  }
+
+  // ── Der letzte Stand auf der Platte ─────────────────────────
+
+  /// Wo der letzte Abruf liegt.
+  static const String pufferDateiname = 'ics_puffer.json';
+
+  /// Wie weit zurueck gesichert wird.
+  ///
+  /// Was laenger vorbei ist, schaut nach einem Start niemand als Erstes an
+  /// — und es soll die Datei nicht aufblaehen. Der Abruf gleich danach
+  /// bringt es ohnehin wieder mit.
+  static const Duration pufferRueckblick = Duration(days: 60);
+
+  @visibleForTesting
+  static Directory? pufferOrdner;
+
+  static Future<File?> _pufferDatei() async {
+    try {
+      final ordner = pufferOrdner ?? await getApplicationSupportDirectory();
+      return File('${ordner.path}/$pufferDateiname');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Schreibt den letzten Abruf auf die Platte.
+  ///
+  /// Wirft nie: ein Kalender, der nicht gesichert werden konnte, ist
+  /// aergerlich, aber kein Grund, den Abruf scheitern zu lassen.
+  static Future<void> pufferSichern() async {
+    final abruf = _letzter;
+    final stand = _pufferStand;
+    if (abruf == null || stand == null) return;
+    try {
+      final datei = await _pufferDatei();
+      if (datei == null) return;
+      final grenze = DateTime.now().subtract(pufferRueckblick);
+      final events = abruf.events
+          .where((e) => e.endTime.isAfter(grenze))
+          .map(_alsJson)
+          .toList();
+      await datei.writeAsString(
+          jsonEncode({'stand': stand.toUtc().toIso8601String(),
+              'events': events}));
+    } catch (_) {
+      // Dann eben nicht.
+    }
+  }
+
+  /// Holt den letzten Abruf von der Platte — fuer den Kaltstart.
+  ///
+  /// Ohne das stand die Woche nach jedem Start leer da, bis die
+  /// Abonnements geantwortet hatten. Jetzt steht erst der letzte Stand da
+  /// und wird ersetzt, sobald der Abruf durch ist. Ist die Datei juenger
+  /// als [pufferFrist], spart sie den Abruf ganz.
+  ///
+  /// Termine von Kalendern, die es nicht mehr gibt, bleiben draussen: sonst
+  /// stuende ein entferntes Abonnement nach dem naechsten Start wieder da.
+  static Future<void> pufferLaden() async {
+    if (_letzter != null) return;
+    try {
+      final datei = await _pufferDatei();
+      if (datei == null || !await datei.exists()) return;
+      final roh = jsonDecode(await datei.readAsString());
+      if (roh is! Map) return;
+      final stand = DateTime.tryParse('${roh['stand']}')?.toLocal();
+      final liste = roh['events'];
+      if (stand == null || liste is! List) return;
+      final bekannt = (await getSources()).map((s) => s.id).toSet();
+      final events = <CalendarEvent>[];
+      for (final e in liste) {
+        if (e is! Map) continue;
+        final event = _ausJson(Map<String, dynamic>.from(e));
+        if (event == null) continue;
+        if (event.icsSourceId != null &&
+            !bekannt.contains(event.icsSourceId)) {
+          continue;
+        }
+        events.add(event);
+      }
+      _letzter = (events: events, fehler: const <IcsSource>[]);
+      _pufferStand = stand;
+      _ganzStumm = false;
+    } catch (_) {
+      // Eine kaputte Datei ist kein Grund, nicht zu starten.
+    }
+  }
+
+  /// Ein Termin fuer die Datei.
+  ///
+  /// `toJson` laesst die Kalenderfarbe aus — in der Datenbank steht sie
+  /// nicht, dort haengt sie am Kalender. Hier gehoert sie dazu, sonst
+  /// stuenden nach einem Start alle Abo-Termine in der Vorgabefarbe.
+  static Map<String, dynamic> _alsJson(CalendarEvent e) => {
+        ...e.toJson(),
+        'calendarColor': e.calendarColor,
+      };
+
+  static CalendarEvent? _ausJson(Map<String, dynamic> j) {
+    try {
+      return CalendarEvent.fromJson(j)
+          .copyWith(calendarColor: j['calendarColor'] as int?);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// „Jetzt wirklich neu holen" — der naechste [abrufen] fragt wieder an.
+  ///
+  /// Der letzte Stand bleibt dabei stehen, und das ist der Unterschied zu
+  /// [pufferLeeren]: antwortet ein Kalender gerade nicht, haette man seine
+  /// Termine sonst ausgerechnet mit dem Aktualisieren-Knopf geloescht.
+  static void pufferVeralten() {
     _pufferStand = null;
   }
 
@@ -135,6 +277,10 @@ class IcsService {
   static Future<void> saveSources(List<IcsSource> sources) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_sourcesKey, IcsSource.listToJson(sources));
+    // Jede Aenderung an der Liste macht den Puffer ungueltig: ein
+    // ausgeblendeter Kalender muss sofort verschwinden, ein neuer sofort
+    // da sein, und Farbe und Name stecken in den geholten Terminen drin.
+    pufferVeralten();
   }
 
   static Future<IcsSource> addUrl(String url, String name) async {
@@ -215,24 +361,66 @@ class IcsService {
       (await abrufen()).events;
 
   /// Wie [fetchEvents], sagt aber auch, welche Kalender stumm blieben.
-  static Future<Abruf> abrufen() async {
+  ///
+  /// **Holt nicht jedes Mal neu.** Vorher lud jeder Wochenwechsel saemtliche
+  /// Abonnements wieder aus dem Netz — bei einem langsamen Server stand die
+  /// Woche solange leer da, und das sah aus, als haette man nichts vor. Ist
+  /// der letzte Abruf juenger als [frist] (vorgegeben [pufferFrist]), kommt
+  /// er unveraendert zurueck, ohne Netz und ohne den Kalenderspeicher des
+  /// Handys zu fragen. `frist: Duration.zero` holt wirklich neu, genau wie
+  /// [pufferLeeren] davor.
+  static Future<Abruf> abrufen({Duration? frist}) async {
+    final letzter = _letzter;
+    final stand = _pufferStand;
+    final gilt = frist ?? (_ganzStumm ? fehlerFrist : pufferFrist);
+    if (letzter != null &&
+        stand != null &&
+        DateTime.now().difference(stand) < gilt) {
+      return letzter;
+    }
+
     // Ausgeblendete Kalender werden gar nicht erst geholt: sie sollen weder
     // im Kalender auftauchen noch Zeit und Netz kosten.
     final sources = (await getSources()).where((s) => s.visible).toList();
     if (sources.isEmpty) {
-      return (events: const <CalendarEvent>[], fehler: const <IcsSource>[]);
+      return _merken(
+          (events: const <CalendarEvent>[], fehler: const <IcsSource>[]),
+          false);
     }
 
     final results = await Future.wait(
       sources.map((s) => _fetchSource(s)),
     );
-    return (
-      events: results.expand((e) => e.events).toList(),
-      fehler: [
-        for (var i = 0; i < results.length; i++)
-          if (!results[i].ok) sources[i],
-      ],
+    final fehler = [
+      for (var i = 0; i < results.length; i++)
+        if (!results[i].ok) sources[i],
+    ];
+    // Was ein stummer Kalender zuletzt hergab, bleibt stehen. Sonst leerte
+    // ein Netz-Aussetzer den Dienstplan, und das sieht genauso aus wie
+    // „heute nichts vor". Hier und nicht erst in der Ansicht, weil auch
+    // die Planung und die Wecker davon leben.
+    final stumm = fehler.map((s) => s.id).toSet();
+    final alt = (letzter == null || stumm.isEmpty)
+        ? const <CalendarEvent>[]
+        : letzter.events.where((e) => stumm.contains(e.icsSourceId));
+    return _merken(
+      (
+        events: [...results.expand((e) => e.events), ...alt],
+        fehler: fehler,
+      ),
+      fehler.length == sources.length,
     );
+  }
+
+  static Abruf _merken(Abruf abruf, bool ganzStumm) {
+    _letzter = abruf;
+    _pufferStand = DateTime.now();
+    _ganzStumm = ganzStumm;
+    revision.value++;
+    // Ohne await: der Abruf soll nicht darauf warten, dass die Platte
+    // fertig ist. Geht es schief, steht der Puffer immer noch im Speicher.
+    unawaited(pufferSichern());
+    return abruf;
   }
 
   /// Wie der Kalender in einer Meldung heisst.

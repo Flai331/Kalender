@@ -894,7 +894,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     // Ein Abruf gilt sonst noch 15 Minuten. Der neue Kalender soll aber
     // gleich in der Woche stehen.
-    IcsService.pufferLeeren();
+    IcsService.pufferVeralten();
     await _loadSources();
     if (!mounted) return;
     _melden(gewaehlt.length == 1
