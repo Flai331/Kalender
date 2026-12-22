@@ -687,9 +687,11 @@ class WeekScreenState extends State<WeekScreen> {
             ],
           ),
           actions: [
+            // Nicht „Abbrechen": der Schalter oben speichert sofort, und
+            // dieser Knopf nimmt davon nichts zurueck. Er schliesst nur.
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Abbrechen',
+              child: const Text('Schließen',
                   style: TextStyle(color: AppColors.textSecondary)),
             ),
             TextButton(
