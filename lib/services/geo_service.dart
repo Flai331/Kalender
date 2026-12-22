@@ -77,26 +77,57 @@ class GeoService {
         throw const GeoFehler('Ohne Standort kann die App die Entfernung '
             'nicht ausrechnen. Die Rangliste gilt weiter.');
       }
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings:
-            const LocationSettings(accuracy: LocationAccuracy.medium),
-      ).timeout(timeout);
-      return GeoPoint(pos.latitude, pos.longitude);
+      try {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings:
+              const LocationSettings(accuracy: LocationAccuracy.medium),
+        ).timeout(timeout);
+        return GeoPoint(pos.latitude, pos.longitude);
+      } catch (_) {
+        // Drinnen, ohne Sicht zum Himmel, kommt oft kein frischer Punkt.
+        // Der zuletzt bekannte ist fuer eine Fahrzeit gut genug: er liegt
+        // meist Minuten zurueck, und auf ein paar hundert Meter kommt es
+        // bei einer halben Stunde Fahrt nicht an. Ohne diesen Rueckfall
+        // stand die App drinnen ganz ohne Standort da — und rechnete gar
+        // nichts.
+        final letzter = await Geolocator.getLastKnownPosition();
+        if (letzter == null) {
+          throw const GeoFehler(
+              'Der Standort war nicht zu bekommen. Vielleicht drinnen ohne '
+              'Empfang — nochmal versuchen oder ohne Entfernung '
+              'weitermachen.');
+        }
+        return GeoPoint(letzter.latitude, letzter.longitude);
+      }
     } on GeoFehler {
       rethrow;
-    } catch (_) {
-      throw const GeoFehler(
-          'Der Standort war nicht zu bekommen. Vielleicht drinnen ohne '
-          'Empfang — nochmal versuchen oder ohne Entfernung weitermachen.');
+    } catch (e) {
+      throw GeoFehler('Der Standort war nicht zu bekommen (${e.runtimeType}).');
     }
   }
 
+  /// Warum es zuletzt keinen Standort gab.
+  ///
+  /// [currentPositionOrNull] schluckt die Ausnahme, und ohne den Grund stand
+  /// im Fehlerbericht nur „kein Standort". Das sagt gerade nicht, woran es
+  /// lag: Standortdienst aus, Recht fehlt, oder nur kein Empfang. Genau
+  /// diese Unterscheidung braucht man aber, um dem Menschen zu sagen, was
+  /// er tun soll.
+  static String? letzterGrund;
+
   /// Wie [currentPosition], aber gibt null statt zu werfen — fuer Stellen,
   /// an denen der Standort nur ein Zusatz ist und kein Fehler sein soll.
+  /// Der Grund landet in [letzterGrund].
   static Future<GeoPoint?> currentPositionOrNull() async {
     try {
-      return await currentPosition();
-    } catch (_) {
+      final punkt = await currentPosition();
+      letzterGrund = null;
+      return punkt;
+    } on GeoFehler catch (e) {
+      letzterGrund = e.nachricht;
+      return null;
+    } catch (e) {
+      letzterGrund = '${e.runtimeType}';
       return null;
     }
   }

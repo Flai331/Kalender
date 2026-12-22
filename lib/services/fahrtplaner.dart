@@ -259,8 +259,13 @@ class Fahrtplaner {
       final standort =
           await (standortWeg ?? GeoService.currentPositionOrNull)();
       if (standort == null) {
+        // Mit dem Grund. Ohne ihn stand im Fehlerbericht dreimal
+        // „kein Standort" und man wusste immer noch nicht, ob der
+        // Standortdienst aus ist, das Recht fehlt oder nur kein Empfang war.
+        final grund = GeoService.letzterGrund;
         FeedbackService.log('Fahrzeit: kein Standort, bleibt bei den '
-            'eingestellten Minuten');
+            'eingestellten Minuten'
+            '${grund == null ? '' : ' — $grund'}');
         return null;
       }
 

@@ -18,6 +18,7 @@ import '../services/backup_service.dart';
 import '../services/daylight_service.dart';
 import '../services/fahrt_service.dart';
 import '../services/fahrtplaner.dart';
+import '../services/geo_service.dart';
 import '../services/geraete_kalender_service.dart';
 import '../services/feedback_service.dart';
 import '../services/ics_service.dart';
@@ -421,13 +422,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// Wie [_gespeichert], aber mit eigenem Text.
-  void _melden(String text) {
+  void _melden(String text, {int sekunden = 3}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(text, style: const TextStyle(color: Colors.white)),
         backgroundColor: AppColors.card,
-        duration: const Duration(seconds: 3),
+        duration: Duration(seconds: sekunden),
       ));
   }
 
@@ -443,6 +444,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  /// Fragt nach dem Standort und sagt, was dabei herauskam.
+  ///
+  /// Der Dialog von Android geht nur auf, solange die App vorn ist. Beim
+  /// Stellen der Wecker laeuft die Rechnung aber im Hintergrund — dort
+  /// fragt Android nicht, sondern lehnt still ab. Deshalb wird hier
+  /// gefragt, an der Stelle, an der der Mensch die Fahrzeit einschaltet.
+  Future<void> _standortPruefen() async {
+    final punkt = await GeoService.currentPositionOrNull();
+    if (!mounted) return;
+    if (punkt != null) {
+      _melden('Standort steht — die Fahrzeit kann gerechnet werden.');
+      return;
+    }
+    _melden(GeoService.letzterGrund ?? 'Der Standort war nicht zu bekommen.',
+        sekunden: 8);
+  }
+
   Future<void> _fahrzeitUmschalten(bool wert) async {
     setState(() => _fahrzeitAn = wert);
     await Fahrtplaner.setAn(wert);
@@ -452,6 +470,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     unawaited(DepartureReminderService.scheduleAll());
     if (!mounted) return;
     _gespeichert();
+    if (wert) await _standortPruefen();
   }
 
   /// Fragt den Google-Schluessel ab und legt ihn sicher ab.
@@ -1612,6 +1631,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onAction: _hatSchluessel
                       ? _schluesselLoeschen
                       : _schluesselEingeben,
+                ),
+                _ActionTile(
+                  icon: Icons.my_location_outlined,
+                  iconColor: AppColors.primary,
+                  title: 'Standort',
+                  subtitle: 'Ohne ihn bleibt es bei den eingestellten '
+                      'Minuten — hier steht, woran es liegt',
+                  actionLabel: 'Prüfen',
+                  actionColor: AppColors.primary,
+                  onAction: _standortPruefen,
                 ),
                 _ActionTile(
                   icon: Icons.refresh,

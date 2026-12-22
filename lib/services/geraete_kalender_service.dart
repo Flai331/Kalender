@@ -140,10 +140,8 @@ class GeraeteKalenderService {
         [kalenderIdAus(quelle.url)],
       );
       return (
-        events: roh
-            .map((e) => ausEvent(e, quelle))
-            .whereType<CalendarEvent>()
-            .toList(),
+        events: ohneDoppelte(
+            roh.map((e) => ausEvent(e, quelle)).whereType<CalendarEvent>()),
         ok: true,
       );
     } catch (_) {
@@ -193,6 +191,40 @@ class GeraeteKalenderService {
       icsSourceId: quelle.id,
       infoOnly: quelle.infoOnly,
     );
+  }
+
+  /// Wirft die Kopien weg, die der Kalenderspeicher doppelt herausgibt.
+  ///
+  /// Auf manchen Geraeten steht dieselbe Wiederholung mehrfach in der
+  /// Instances-Tabelle von Android: nach einem Abgleich, oder weil ein
+  /// einzeln geaendertes Vorkommen neben dem urspruenglichen stehen
+  /// bleibt. In der Woche lagen dann mehrere gleiche Bloecke
+  /// uebereinander, aus **einem** Kalender und in derselben Farbe.
+  ///
+  /// Zwei Schluessel, weil einer nicht reicht:
+  ///
+  /// * die Kennung des Vorkommens — sie faengt dieselbe Zeile zweimal
+  /// * Titel, Anfang und Ende — sie faengt das einzeln geaenderte
+  ///   Vorkommen, das als eigener Termin mit eigener Kennung kommt
+  ///
+  /// Der zweite Schluessel gilt nur innerhalb eines Kalenders, und das ist
+  /// Absicht: zwei Termine mit demselben Titel zur selben Minute im selben
+  /// Kalender waeren auch fuer einen Menschen nicht zu unterscheiden. Ueber
+  /// zwei Kalender hinweg wird **nicht** zusammengeworfen — derselbe
+  /// Termin im eigenen und im Dienstplan eines anderen ist zweierlei.
+  @visibleForTesting
+  static List<CalendarEvent> ohneDoppelte(Iterable<CalendarEvent> termine) {
+    final kennungen = <String>{};
+    final inhalte = <String>{};
+    final out = <CalendarEvent>[];
+    for (final t in termine) {
+      if (!kennungen.add(t.id)) continue;
+      final wie = '${t.title}|${t.startTime.millisecondsSinceEpoch}'
+          '|${t.endTime.millisecondsSinceEpoch}';
+      if (!inhalte.add(wie)) continue;
+      out.add(t);
+    }
+    return out;
   }
 
   /// `#RRGGBB` oder `#AARRGGBB` als ARGB-Zahl, sonst null.

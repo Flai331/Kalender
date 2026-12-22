@@ -50,5 +50,27 @@ void main() {
       expect(hat('android.permission.POST_NOTIFICATIONS'), isTrue);
       expect(hat('android.permission.RECEIVE_BOOT_COMPLETED'), isTrue);
     });
+
+    test('der Standort fuer die gerechnete Fahrzeit', () {
+      // Das Plugin geolocator bringt diese Eintraege nicht mit: sein
+      // eigenes Manifest meldet nur den Dienst an. Ohne sie antwortet
+      // Android auf jede Nachfrage sofort mit „abgelehnt" — ohne Dialog.
+      // Die App kam nie an einen Standort und rechnete nie eine Fahrzeit,
+      // obwohl Schalter, Schlüssel und Adresse stimmten. Im Protokoll
+      // stand nur „Fahrzeit: kein Standort".
+      expect(hat('android.permission.ACCESS_FINE_LOCATION'), isTrue,
+          reason: 'ohne sie gibt es nie einen Standort');
+      expect(hat('android.permission.ACCESS_COARSE_LOCATION'), isTrue,
+          reason: 'der grobe reicht fuer eine Fahrzeit auch');
+    });
+
+    test('die Kalender des Handys lesen', () {
+      // Nur lesen — aber das Plugin verlangt fuer das Auflisten von
+      // Kalendern und Terminen die volle Stufe, und die gibt Android nur
+      // mit beiden Eintraegen.
+      expect(hat('android.permission.READ_CALENDAR'), isTrue);
+      expect(hat('android.permission.WRITE_CALENDAR'), isTrue,
+          reason: 'ohne sie bleibt die Liste der Kalender leer');
+    });
   });
 }

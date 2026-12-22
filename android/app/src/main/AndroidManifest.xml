@@ -12,6 +12,13 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Standort fuer die gerechnete Fahrzeit. Das Plugin geolocator
+         bringt diese Eintraege NICHT mit (sein eigenes Manifest meldet nur
+         den Dienst an) - ohne sie antwortet Android auf jede Nachfrage
+         sofort mit "abgelehnt", ohne Dialog, und die App bekam nie einen
+         Standort: im Protokoll stand dann "Fahrzeit: kein Standort". -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <!-- Die Kalender des Handys lesen (Google, Samsung, SIM). Nur lesen:
          die App schreibt nichts hinein. WRITE_CALENDAR steht trotzdem hier,
          weil das Plugin fuer das Auflisten von Kalendern und Terminen die

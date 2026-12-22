@@ -5,6 +5,7 @@ import 'package:kalender/models/calendar_event.dart';
 import 'package:kalender/models/todo.dart';
 import 'package:kalender/services/fahrt_service.dart';
 import 'package:kalender/services/fahrtplaner.dart';
+import 'package:kalender/services/feedback_service.dart';
 import 'package:kalender/services/geo_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -331,6 +332,33 @@ void main() {
           events: [termin()], todos: [], now: jetzt);
       expect(n, isNull);
       expect(Fahrtplaner.fuer('e1'), isNull);
+    });
+
+    test('und im Protokoll steht, woran es lag', () async {
+      // Im Fehlerbericht stand dreimal „kein Standort" und sonst nichts —
+      // damit war nicht zu sagen, ob der Standortdienst aus ist, das Recht
+      // fehlt oder nur kein Empfang war. Der Grund gehört dazu.
+      GeoService.letzterGrund = 'Der Standort ist am Geraet ausgeschaltet.';
+      Fahrtplaner.standortWeg = () async => null;
+      await Fahrtplaner.aktualisieren(
+          events: [termin()], todos: [], now: jetzt);
+      expect(
+          FeedbackService.logEntries.last,
+          allOf(contains('kein Standort'),
+              contains('am Geraet ausgeschaltet')));
+    });
+
+    test('ohne bekannten Grund bleibt die Zeile die alte', () async {
+      GeoService.letzterGrund = null;
+      Fahrtplaner.standortWeg = () async => null;
+      await Fahrtplaner.aktualisieren(
+          events: [termin()], todos: [], now: jetzt);
+      // Vor jedem Eintrag steht die Uhrzeit, deshalb endsWith.
+      expect(
+          FeedbackService.logEntries.last,
+          endsWith(
+              'Fahrzeit: kein Standort, bleibt bei den eingestellten '
+              'Minuten'));
     });
 
     test('eine Adresse wird nur einmal nachgeschlagen', () async {

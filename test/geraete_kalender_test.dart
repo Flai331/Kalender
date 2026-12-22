@@ -183,6 +183,77 @@ void main() {
     });
   });
 
+  group('Doppelte Vorkommen', () {
+    // Auf dem Handy des Benutzers kamen Serien-Termine mehrfach an: ein
+    // Kalender, mehrere gleiche Blöcke am selben Platz, in derselben Farbe.
+    // Android gibt dieselbe Wiederholung unter Umständen doppelt heraus.
+    test('dieselbe Zeile zweimal zaehlt einmal', () async {
+      GeraeteKalenderService.eventsHaken = (von, bis, kalender) async => [
+            handyTermin(instanceId: 'serie-1@100'),
+            handyTermin(instanceId: 'serie-1@100'),
+          ];
+      final a = await GeraeteKalenderService.events(quelle());
+      expect(a.events, hasLength(1));
+    });
+
+    test('ein einzeln geaendertes Vorkommen daneben zaehlt auch einmal',
+        () async {
+      // Gleicher Titel, gleiche Zeit, eigene Kennung — so kommt ein
+      // abgetrenntes Vorkommen aus dem Kalenderspeicher.
+      GeraeteKalenderService.eventsHaken = (von, bis, kalender) async => [
+            handyTermin(instanceId: 'serie-1@100'),
+            handyTermin(eventId: 'extra-7', instanceId: 'extra-7'),
+          ];
+      final a = await GeraeteKalenderService.events(quelle());
+      expect(a.events, hasLength(1));
+    });
+
+    test('verschiedene Termine bleiben verschieden', () async {
+      final s = DateTime(2026, 3, 10, 9);
+      GeraeteKalenderService.eventsHaken = (von, bis, kalender) async => [
+            handyTermin(instanceId: 'a', start: s),
+            // Andere Uhrzeit.
+            handyTermin(
+                instanceId: 'b',
+                start: s.add(const Duration(hours: 2))),
+            // Anderer Titel zur selben Zeit.
+            handyTermin(instanceId: 'c', title: 'Sport', start: s),
+            // Andere Dauer.
+            handyTermin(
+                instanceId: 'd',
+                start: s,
+                ende: s.add(const Duration(hours: 3))),
+          ];
+      final a = await GeraeteKalenderService.events(quelle());
+      expect(a.events, hasLength(4));
+    });
+
+    test('die Reihenfolge bleibt, der erste gewinnt', () {
+      final s = DateTime(2026, 3, 10, 9);
+      final liste = GeraeteKalenderService.ohneDoppelte([
+        GeraeteKalenderService.ausEvent(
+            handyTermin(instanceId: 'erst', location: 'Bremen', start: s),
+            quelle())!,
+        GeraeteKalenderService.ausEvent(
+            handyTermin(instanceId: 'zweit', start: s), quelle())!,
+      ]);
+      expect(liste, hasLength(1));
+      // Der erste trug die Adresse — die soll nicht verlorengehen.
+      expect(liste.single.address, 'Bremen');
+    });
+
+    test('ueber zwei Kalender hinweg wird nichts zusammengeworfen', () {
+      final s = DateTime(2026, 3, 10, 9);
+      final eigen = GeraeteKalenderService.ausEvent(
+          handyTermin(instanceId: 'x', start: s), quelle(id: 'q1'))!;
+      final fremd = GeraeteKalenderService.ausEvent(
+          handyTermin(instanceId: 'y', start: s), quelle(id: 'q2'))!;
+      // Jeder Kalender wird einzeln geholt, also auch einzeln entdoppelt.
+      expect(GeraeteKalenderService.ohneDoppelte([eigen]), hasLength(1));
+      expect(GeraeteKalenderService.ohneDoppelte([fremd]), hasLength(1));
+    });
+  });
+
   group('Die Adresse eines Geraetekalenders', () {
     test('`device:` hin und zurueck', () {
       expect(GeraeteKalenderService.urlFuer('42'), 'device:42');
