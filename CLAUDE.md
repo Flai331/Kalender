@@ -971,6 +971,26 @@ die Vorgabe). Ohne Anfahrtszeit gibt es nichts loszufahren — keine Meldung.
 - Gestellte Meldungen stehen in `departure_scheduled`; was beim nächsten
   Durchgang fehlt, wird abgesagt. Sonst klingelt ein gelöschter Termin weiter
 
+### Hinweis auf ein anstehendes To-do
+
+Derselbe Dienst, aber ein anderer Anlass: nicht ans Losfahren, sondern ans
+**Anfangen**. `planAnstehend()` meldet sich die eingestellten Minuten vor
+einem eingeplanten To-do (Vorgabe 10, `0` = aus, Schlüssel
+`todo_reminder_minutes`).
+
+- **Eigene Einstellung, nicht am Schalter fürs Losfahren.** Die meisten
+  To-dos haben keinen Weg; wer nie irgendwo hinfährt, bekäme sonst nie
+  einen Hinweis
+- **Wer schon zum Losfahren geweckt wird, bekommt keinen zweiten.**
+  `ohne:` nimmt die Kennungen aus `plan()` entgegen — „um 16:40 los" und
+  „steht um 17:00 an" sagen zweimal dasselbe
+- **Eigene Meldungskennung** (`anstehendId`, aus `'anstehend:<id>'`): mit
+  derselben Zahl überschriebe die eine Meldung die andere
+- **Eigener Kanal** `todo_anstehend_<stufe>`: wer das Losfahren laut haben
+  will, muss darum nicht jedes To-do laut bekommen
+- Rein gerechnet wie `plan()`, mit Minuten-Arithmetik und demselben
+  Horizont von 7 Tagen
+
 Tests: `test/abfahrt_test.dart`.
 
 ### Weckgenau stellen

@@ -33,6 +33,22 @@ typedef Abfahrt = ({
   DateTime at,
 });
 
+/// Ein Hinweis auf ein To-do, das gleich dran ist.
+///
+/// Anders als bei der Abfahrt geht es hier nicht ums Hinkommen, sondern
+/// ums Anfangen: ein To-do ohne Weg hat keine Abfahrt, soll aber trotzdem
+/// melden koennen.
+typedef Anstehend = ({
+  String id,
+  String titel,
+
+  /// Wann es losgeht.
+  DateTime start,
+
+  /// Wann gemeldet wird: [start] minus Vorlauf.
+  DateTime at,
+});
+
 /// Was beim Stellen wirklich herauskam.
 ///
 /// Entweder eine [Weckweise] oder ein Fehler, nie beides. Der Punkt ist der
@@ -99,6 +115,14 @@ class DepartureReminderService {
   static const String prefUrgency = 'departure_urgency';
   static const ReminderUrgency defaultUrgency = ReminderUrgency.dringend;
 
+  /// Wie lange vor einem eingeplanten To-do gemeldet wird. 0: gar nicht.
+  ///
+  /// Eigene Einstellung, nicht am Wecker zum Losfahren: die meisten To-dos
+  /// haben keinen Weg, und wer nie irgendwo hinfaehrt, bekaeme sonst nie
+  /// einen Hinweis.
+  static const String prefTodoVorlauf = 'todo_reminder_minutes';
+  static const int defaultTodoMinutes = 10;
+
   /// Die zuletzt geplanten Meldungen, damit geloeschte und verschobene
   /// Termine ihre alte Meldung wieder verlieren.
   static const String _prefGeplant = 'departure_scheduled';
@@ -125,6 +149,17 @@ class DepartureReminderService {
   static Future<void> setAn(bool an) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(prefAn, an);
+    unawaited(scheduleAll());
+  }
+
+  static Future<int> todoVorlauf() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(prefTodoVorlauf) ?? defaultTodoMinutes;
+  }
+
+  static Future<void> setTodoVorlauf(int minuten) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(prefTodoVorlauf, minuten);
     unawaited(scheduleAll());
   }
 
@@ -171,12 +206,26 @@ class DepartureReminderService {
   /// [ReminderUrgency].
   static String channelId(ReminderUrgency stufe) => 'abfahrt_${stufe.id}';
 
+  /// Ein eigener Kanal: wer den Hinweis aufs Losfahren laut haben will, muss
+  /// darum nicht auch jedes anstehende To-do laut bekommen. Android laesst
+  /// die Lautstaerke nur je Kanal einstellen.
+  static String todoChannelId(ReminderUrgency stufe) =>
+      'todo_anstehend_${stufe.id}';
+
   /// Die Kennung der Meldung zu einem Eintrag.
   ///
   /// Auf 30 Bit gestutzt: Android nimmt nur 32-Bit-Zahlen, und negativ soll
   /// sie auch nicht sein.
   static int notificationId(String eintragId) =>
       'abfahrt:$eintragId'.hashCode & 0x3FFFFFFF;
+
+  /// Die Kennung der Meldung zu einem anstehenden To-do.
+  ///
+  /// Aus einem anderen Wort gerechnet als die Abfahrt: ein To-do kann
+  /// beides bekommen, und zwei Meldungen mit derselben Kennung wuerden
+  /// einander ueberschreiben.
+  static int anstehendId(String todoId) =>
+      'anstehend:$todoId'.hashCode & 0x3FFFFFFF;
 
   /// Die Kennung der Probe-Meldung.
   ///
@@ -308,6 +357,52 @@ class DepartureReminderService {
     return out;
   }
 
+  /// Welche eingeplanten To-dos bekommen einen Hinweis, und wann?
+  ///
+  /// Rein gerechnet, wie [plan]. [ohne] sind die To-dos, die schon einen
+  /// Wecker zum Losfahren haben: zwei Meldungen kurz hintereinander
+  /// ("um 16:40 los" und "steht um 17:00 an") sagen zweimal dasselbe.
+  static List<Anstehend> planAnstehend({
+    required List<Todo> todos,
+    required DateTime now,
+    required int vorlauf,
+    Set<String> ohne = const {},
+  }) {
+    if (vorlauf <= 0) return const [];
+    final grenze = now.add(_horizont);
+    final out = <Anstehend>[];
+
+    for (final t in todos) {
+      if (t.status == TodoStatus.done || t.isCompleted) continue;
+      if (ohne.contains(t.id)) continue;
+      final tag = t.scheduledDate;
+      final std = t.scheduledStartHour;
+      if (tag == null || std == null) continue;
+
+      final start = DateTime(
+          tag.year, tag.month, tag.day, std, t.scheduledStartMinute ?? 0);
+      if (start.isAfter(grenze)) continue;
+      // Was laengst angefangen haben sollte, braucht keinen Hinweis mehr.
+      if (!start.isAfter(now)) continue;
+
+      // Ueber die Minuten statt mit Duration: in der Nacht der Zeitumstellung
+      // haette eine abgezogene Dauer die falsche Uhrzeit.
+      final at = DateTime(start.year, start.month, start.day, start.hour,
+          start.minute - vorlauf);
+      // Steht es schon innerhalb der Vorlaufzeit, soll die Meldung nicht
+      // ausfallen - dann eben gleich.
+      out.add((
+        id: t.id,
+        titel: t.title,
+        start: start,
+        at: at.isAfter(now) ? at : now.add(const Duration(minutes: 1)),
+      ));
+    }
+
+    out.sort((a, b) => a.at.compareTo(b.at));
+    return out;
+  }
+
   static String _hm(DateTime t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
@@ -326,6 +421,12 @@ class DepartureReminderService {
     return 'Um ${_hm(a.los)} los — ${a.fahrt} Min. Fahrt$woher, '
         'Termin um ${_hm(a.start)}.';
   }
+
+  /// Der Text zum anstehenden To-do.
+  ///
+  /// Mit Uhrzeit statt "in 10 Minuten": eine Meldung kann liegen bleiben,
+  /// und dann waere die Minutenangabe schlicht falsch.
+  static String todoBody(Anstehend a) => 'Steht um ${_hm(a.start)} an.';
 
   // ── Stellen ──────────────────────────────────────────────────────────────
 
@@ -372,6 +473,9 @@ class DepartureReminderService {
           .toSet();
 
       final neu = <int>{};
+      // Welche To-dos schon einen Wecker zum Losfahren haben - die bekommen
+      // keinen zweiten Hinweis.
+      final geweckt = <String>{};
       final weckerAn = prefs.getBool(prefAn) ?? true;
       // Die Fahrzeit haengt nicht am Wecker: sie steht auch als Streifen
       // ueber dem Termin im Kalender. Wer den Wecker abschaltet, will
@@ -406,6 +510,8 @@ class DepartureReminderService {
               )
             : const <Abfahrt>[];
 
+        geweckt.addAll(termine.map((a) => a.id));
+
         for (final a in termine) {
           final id = notificationId(a.id);
           try {
@@ -431,6 +537,42 @@ class DepartureReminderService {
             // einziger kaputter Termin liess den Wecker verstummen.
             FeedbackService.log(
                 'Abfahrt-Meldung fuer "${a.titel}" nicht stellbar: $e');
+          }
+        }
+      }
+
+      // Haengt nicht am Wecker zum Losfahren: die meisten To-dos haben
+      // keinen Weg, und wer nie irgendwo hinfaehrt, bekaeme sonst nie einen
+      // Hinweis.
+      final vorlauf = prefs.getInt(prefTodoVorlauf) ?? defaultTodoMinutes;
+      if (vorlauf > 0) {
+        final stufe = _stufeAus(prefs);
+        final anstehend = planAnstehend(
+          todos: await LocalService.getAllTodos(),
+          now: DateTime.now(),
+          vorlauf: vorlauf,
+          ohne: geweckt,
+        );
+        for (final a in anstehend) {
+          final id = anstehendId(a.id);
+          try {
+            final weise = await ReminderService.scheduleAt(
+              id: id,
+              title: a.titel,
+              body: todoBody(a),
+              scheduledAt: a.at,
+              channelId: todoChannelId(stufe),
+              channelName: 'Anstehende To-dos (${stufe.label})',
+              channelDescription:
+                  'Meldet sich, bevor ein eingeplantes To-do dran ist.',
+              urgency: stufe,
+            );
+            if (weise != Weckweise.garnicht) neu.add(id);
+          } catch (e) {
+            // Eine Meldung, die Android ablehnt, darf nicht alle anderen
+            // mitnehmen.
+            FeedbackService.log(
+                'To-do-Meldung fuer "${a.titel}" nicht stellbar: $e');
           }
         }
       }

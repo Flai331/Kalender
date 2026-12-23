@@ -57,6 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _abfahrtAn = true;
   int _abfahrtVorlauf = DepartureReminderService.defaultLeadMinutes;
+  int _todoVorlauf = DepartureReminderService.defaultTodoMinutes;
   ReminderUrgency _abfahrtStufe = DepartureReminderService.defaultUrgency;
 
   bool _fahrzeitAn = true;
@@ -401,11 +402,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _ladeAbfahrt() async {
     final an = await DepartureReminderService.istAn();
     final vorlauf = await DepartureReminderService.leadMinutes();
+    final todoVorlauf = await DepartureReminderService.todoVorlauf();
     final stufe = await DepartureReminderService.urgency();
     if (!mounted) return;
     setState(() {
       _abfahrtAn = an;
       _abfahrtVorlauf = vorlauf;
+      _todoVorlauf = todoVorlauf;
       _abfahrtStufe = stufe;
     });
   }
@@ -1885,6 +1888,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ],
+              ListTile(
+                leading: const Icon(Icons.task_alt,
+                    color: AppColors.accent, size: 22),
+                title: const Text('Vor einem anstehenden To-do',
+                    style:
+                        TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+                subtitle: const Text(
+                    'Meldet sich, bevor ein eingeplantes To-do dran ist. '
+                    'Wer schon einen Hinweis zum Losfahren bekommt, bekommt '
+                    'keinen zweiten.',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
+                trailing: DropdownButton<int>(
+                  value: _todoVorlauf,
+                  dropdownColor: AppColors.card,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final m in [0, 5, 10, 15, 30, 60])
+                      DropdownMenuItem(
+                        value: m,
+                        child: Text(
+                          m == 0 ? 'Aus' : '$m Min.',
+                          style: const TextStyle(color: AppColors.textPrimary),
+                        ),
+                      ),
+                  ],
+                  onChanged: (wert) async {
+                    if (wert == null) return;
+                    setState(() => _todoVorlauf = wert);
+                    await DepartureReminderService.setTodoVorlauf(wert);
+                    if (!mounted) return;
+                    _gespeichert();
+                  },
+                ),
+              ),
               _ActionTile(
                 icon: Icons.notifications_outlined,
                 iconColor: AppColors.primary,

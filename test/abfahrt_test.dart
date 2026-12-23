@@ -782,4 +782,80 @@ void main() {
           contains('Wecker zum Losfahren'));
     });
   });
+
+  group('Hinweis auf ein anstehendes To-do', () {
+    final jetzt = DateTime(2026, 11, 23, 8);
+
+    List<Anstehend> plane({
+      required List<Todo> todos,
+      int vorlauf = 10,
+      Set<String> ohne = const {},
+    }) =>
+        DepartureReminderService.planAnstehend(
+            todos: todos, now: jetzt, vorlauf: vorlauf, ohne: ohne);
+
+    test('meldet sich die eingestellten Minuten vorher', () {
+      final a = plane(todos: [todo(std: 9, min: 30)]);
+      expect(a, hasLength(1));
+      expect(a.single.start, DateTime(2026, 11, 23, 9, 30));
+      expect(a.single.at, DateTime(2026, 11, 23, 9, 20));
+    });
+
+    test('auf „Aus" kommt gar nichts', () {
+      expect(plane(todos: [todo()], vorlauf: 0), isEmpty);
+    });
+
+    test('ein To-do ohne Weg bekommt trotzdem einen Hinweis', () {
+      // Genau daran fehlte es: der Wecker zum Losfahren braucht eine
+      // Fahrzeit, die meisten To-dos haben keine.
+      expect(plane(todos: [todo(fahrt: 0)]), hasLength(1));
+    });
+
+    test('wer schon zum Losfahren geweckt wird, bekommt keinen zweiten',
+        () {
+      expect(plane(todos: [todo(id: 't1')], ohne: {'t1'}), isEmpty);
+    });
+
+    test('ohne Uhrzeit im Kalender: nichts', () {
+      expect(plane(todos: [todo(std: null)]), isEmpty);
+    });
+
+    test('erledigt wird nicht mehr gemeldet', () {
+      expect(plane(todos: [todo(status: TodoStatus.done)]), isEmpty);
+    });
+
+    test('was vorbei ist, meldet sich nicht mehr', () {
+      expect(plane(todos: [todo(std: 7)]), isEmpty);
+    });
+
+    test('steht es schon fast an, kommt die Meldung gleich', () {
+      // Sonst fiele sie aus, und das waere der Fall, in dem man sie am
+      // noetigsten braucht.
+      final a = plane(todos: [todo(std: 8, min: 5)]);
+      expect(a.single.at, jetzt.add(const Duration(minutes: 1)));
+    });
+
+    test('weiter als eine Woche voraus wird nicht geplant', () {
+      expect(plane(todos: [todo(tag: DateTime(2026, 12, 20))]), isEmpty);
+    });
+
+    test('der Reihe nach, die naechste zuerst', () {
+      final a = plane(todos: [
+        todo(id: 'spaet', std: 14),
+        todo(id: 'frueh', std: 10),
+      ]);
+      expect(a.map((e) => e.id), ['frueh', 'spaet']);
+    });
+
+    test('die Kennung ist eine andere als beim Losfahren', () {
+      // Sonst ueberschriebe die eine Meldung die andere.
+      expect(DepartureReminderService.anstehendId('t1'),
+          isNot(DepartureReminderService.notificationId('t1')));
+    });
+
+    test('im Text steht die Uhrzeit, nicht „in 10 Minuten"', () {
+      final a = plane(todos: [todo(std: 9, min: 5)]).single;
+      expect(DepartureReminderService.todoBody(a), 'Steht um 09:05 an.');
+    });
+  });
 }
