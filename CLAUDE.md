@@ -168,6 +168,7 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Ein ausgeblendeter Kalender ist noch eine Viertelstunde zu sehen | der Puffer wusste nichts von der Änderung | `saveSources` ruft `pufferVeralten()` |
 | Ein ausgeblendeter Kalender steht weiter in der Woche | der Puffer wird gezeigt, während neu geholt wird, und hielt seine Termine noch | `saveSources` wirft sie mit `nurSichtbare` **sofort** aus `_letzter`; `pufferLaden` nimmt nur **sichtbare** Quellen |
 | Eigene Termine stehen doppelt in der Woche | derselbe Kalender wird beschrieben **und** abonniert | `GeraeteSchreiber.istEigen` — beim Lesen überspringen |
+| Eigene Termine stehen in **Outlook** doppelt | ein übernommener Abo-Termin wird als eigener zurückgeschrieben | bekannt: das Original im fremden Kalender bleibt, die App kann es nicht ändern |
 | Nach einer Sicherung auf einem **anderen** Handy wird nichts mehr geschrieben | die Kennung des Zielkalenders gilt dort nicht | Zielkalender in den Einstellungen neu wählen |
 | Ein kaputter Termin, und kein Wecker steht mehr | `_einmalPlanen` hatte **ein** try um die ganze Schleife | je Meldung ein eigenes try/catch |
 | Kanal lauter stellen wirkt nicht | Wichtigkeit eines Kanals steht ab Anlage fest | je Stufe ein eigener `channelId` (`abfahrt_<id>`) |
@@ -499,6 +500,27 @@ zweite Datenbank.
 **Warum in `LocalService` und nicht an den Bildschirmen:** ein Termin wird
 an einem halben Dutzend Stellen gespeichert (Formular, Ziehen, Status,
 Übernehmen eines Abo-Termins). Jede muesste sonst daran denken.
+
+**Die Kennung allein reicht nicht gegen Doppelte.** Wer in seinen
+Outlook-Kalender schreibt, bekommt den Termin auf drei Wegen zurück, und nur
+auf einem trägt er noch die Kennung von damals:
+
+| Weg | Kennung | Was greift |
+|-----|---------|------------|
+| Kalenderspeicher des Handys | die von `createEvent` | `istEigen` |
+| **Abonnement** desselben Kalenders (webcal) | `ics_<Hash>` | nur Titel + Beginn |
+| Kalenderspeicher, nachdem der Server die Zeile ersetzt hat | eine neue | nur Titel + Beginn |
+
+Darum siebt `ohneZurueckgekommene(importiert, eigene)` nach **Titel und
+Beginn auf die Minute** aus — und nur bei Terminen, die die App wirklich
+hinübergeschrieben hat. Angewandt in `week_screen._zeigeIcs` und beim
+Wecker (`_icsTermine`), sonst klingelt es zweimal.
+
+**Beim Abschalten und beim Wechsel wird gefragt, ob die Kopien weg sollen**
+(`alleLoeschen`). Sonst bleiben sie für immer im alten Kalender stehen,
+veralten still und tauchen irgendwann als fremde Termine wieder auf. Beim
+Server-Kalender heißt löschen: auch vom Server — darum wird gefragt und
+nicht einfach gemacht.
 
 **Die Tabelle `geraete_geschriebene`** (Kennung hier → Kennung drueben) ist
 aus zwei Gruenden noetig: zum Ändern und Loeschen braucht es die Kennung

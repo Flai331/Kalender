@@ -184,4 +184,102 @@ void main() {
       expect(GeraeteSchreiber.istEigen('dev-1'), isTrue);
     });
   });
+
+  group('Was von drueben zurueckkommt', () {
+    CalendarEvent importiert({
+      String id = 'ics_abc',
+      String titel = 'Zahnarzt',
+      DateTime? anfang,
+    }) =>
+        CalendarEvent(
+          id: id,
+          title: titel,
+          startTime: anfang ?? start,
+          endTime: (anfang ?? start).add(const Duration(hours: 1)),
+          source: 'ics',
+        );
+
+    test('derselbe Termin aus dem Abonnement faellt weg', () async {
+      // Der Weg, den die Kennung nicht ueberlebt: ueber den Server ins
+      // webcal-Abo, wo er ics_<Hash> heisst.
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      final rest = GeraeteSchreiber.ohneZurueckgekommene(
+          [importiert()], [termin()]);
+      expect(rest, isEmpty);
+    });
+
+    test('auch mit anderer Schreibweise und Rand', () async {
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      final rest = GeraeteSchreiber.ohneZurueckgekommene(
+          [importiert(titel: '  ZAHNARZT ')], [termin()]);
+      expect(rest, isEmpty);
+    });
+
+    test('ein fremder Termin bleibt', () async {
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      final rest = GeraeteSchreiber.ohneZurueckgekommene(
+          [importiert(titel: 'Spätdienst')], [termin()]);
+      expect(rest, hasLength(1));
+    });
+
+    test('gleicher Titel, andere Zeit bleibt', () async {
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      final rest = GeraeteSchreiber.ohneZurueckgekommene(
+          [importiert(anfang: start.add(const Duration(days: 1)))],
+          [termin()]);
+      expect(rest, hasLength(1));
+    });
+
+    test('ohne Ziel wird nichts ausgesiebt', () {
+      // Wer nichts hinueberschreibt, hat auch nichts zurueckzubekommen -
+      // und ein fremder Termin, der zufaellig gleich heisst, soll bleiben.
+      final rest = GeraeteSchreiber.ohneZurueckgekommene(
+          [importiert()], [termin()]);
+      expect(rest, hasLength(1));
+    });
+
+    test('ein eigener Termin, der nie drueben war, siebt nichts aus',
+        () async {
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin(id: 'anderer', titel: 'Sport'));
+      final rest = GeraeteSchreiber.ohneZurueckgekommene(
+          [importiert()], [termin()]);
+      expect(rest, hasLength(1));
+    });
+  });
+
+  group('Wieder aufraeumen', () {
+    test('alles, was die App drueben angelegt hat, geht weg', () async {
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin(id: 'a'));
+      await GeraeteSchreiber.schreiben(termin(id: 'b'));
+      expect(GeraeteSchreiber.anzahlGeschrieben, 2);
+
+      expect(await GeraeteSchreiber.alleLoeschen(), 2);
+      expect(geloescht, ['dev-1', 'dev-2']);
+      expect(GeraeteSchreiber.anzahlGeschrieben, 0);
+    });
+
+    test('was drueben schon weg ist, stoert nicht', () async {
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      GeraeteSchreiber.loeschenHaken =
+          (_) async => throw Exception('gibt es nicht mehr');
+      expect(await GeraeteSchreiber.alleLoeschen(), 1);
+      expect(GeraeteSchreiber.anzahlGeschrieben, 0);
+    });
+
+    test('danach wird wieder neu angelegt, nicht geaendert', () async {
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      await GeraeteSchreiber.alleLoeschen();
+      await GeraeteSchreiber.schreiben(termin());
+      expect(angelegt, hasLength(2));
+      expect(geaendert, isEmpty);
+    });
+  });
 }

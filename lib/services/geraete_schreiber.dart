@@ -124,6 +124,73 @@ class GeraeteSchreiber {
   /// auch abonniert hat, saehe seine Termine sonst doppelt.
   static bool istEigen(String geraeteId) => _drueben.contains(geraeteId);
 
+  /// Wie viele Termine die App drueben stehen hat.
+  static int get anzahlGeschrieben => _paare.length;
+
+  /// Ein Schluessel aus Titel und Beginn, auf die Minute genau.
+  ///
+  /// Kleingeschrieben und ohne Rand: derselbe Termin kommt aus einem
+  /// Exchange-Server nicht immer buchstabengleich zurueck.
+  static String _schluessel(String titel, DateTime start) {
+    final m = start.minute.toString().padLeft(2, '0');
+    final h = start.hour.toString().padLeft(2, '0');
+    return '${titel.trim().toLowerCase()}@'
+        '${start.year}-${start.month}-${start.day}T$h:$m';
+  }
+
+  /// Nimmt aus den importierten Terminen heraus, was die App selbst
+  /// hinuebergeschrieben hat.
+  ///
+  /// Die Kennung allein reicht dafuer nicht. Wer in seinen Outlook-Kalender
+  /// schreibt, bekommt den Termin auf drei Wegen zurueck, und nur auf einem
+  /// davon traegt er noch die Kennung von damals:
+  ///
+  /// * aus dem Kalenderspeicher des Handys — dort passt sie ([istEigen]),
+  /// * aus einem **Abonnement** desselben Kalenders (webcal/ICS) — dort
+  ///   heisst er `ics_<Hash>`,
+  /// * aus dem Kalenderspeicher, nachdem der Server die Zeile ersetzt hat
+  ///   — dann hat er eine neue Kennung bekommen.
+  ///
+  /// Darum wird hier nach Titel und Beginn verglichen, und nur bei Terminen,
+  /// die die App wirklich hinuebergeschrieben hat: ein fremder Termin, der
+  /// zufaellig gleich heisst und gleich anfaengt, ist ohnehin derselbe.
+  static List<CalendarEvent> ohneZurueckgekommene(
+      List<CalendarEvent> importiert, List<CalendarEvent> eigene) {
+    if (_paare.isEmpty) return importiert;
+    final meine = <String>{
+      for (final e in eigene)
+        if (_paare.containsKey(e.id)) _schluessel(e.title, e.startTime),
+    };
+    if (meine.isEmpty) return importiert;
+    return importiert
+        .where((e) => !meine.contains(_schluessel(e.title, e.startTime)))
+        .toList();
+  }
+
+  /// Nimmt alles wieder weg, was die App drueben angelegt hat.
+  ///
+  /// Fuer den Moment, in dem der Mensch das Schreiben abschaltet oder den
+  /// Kalender wechselt: sonst blieben die Kopien fuer immer dort stehen,
+  /// veralten still und tauchen als fremde Termine wieder auf.
+  static Future<int> alleLoeschen() async {
+    final ids = _paare.keys.toList();
+    var zahl = 0;
+    for (final appId in ids) {
+      final drueben = _paare[appId];
+      if (drueben == null) continue;
+      try {
+        await (loeschenHaken ?? _loeschen)(drueben);
+        zahl++;
+      } catch (_) {
+        // Weg ist weg: steht er drueben nicht mehr, ist das Ziel erreicht.
+        zahl++;
+      }
+      _paare.remove(appId);
+    }
+    await _sichern();
+    return zahl;
+  }
+
   /// Gehoert dieser Termin ueberhaupt hinueber?
   ///
   /// Nur eigene: ein importierter steht in seinem Kalender schon, und ihn

@@ -8,6 +8,7 @@ import '../models/todo.dart';
 import 'fahrt_service.dart';
 import 'fahrtplaner.dart';
 import 'feedback_service.dart';
+import 'geraete_schreiber.dart';
 import 'ics_service.dart';
 import 'local_service.dart';
 import 'reminder_service.dart';
@@ -486,9 +487,12 @@ class DepartureReminderService {
         final lead = prefs.getInt(prefLead) ?? defaultLeadMinutes;
         final stufe = _stufeAus(prefs);
         final jetzt = DateTime.now();
+        final eigene = await LocalService.getAllEvents();
         final alleTermine = [
-          ...await LocalService.getAllEvents(),
-          ...await _icsTermine()
+          ...eigene,
+          // Was die App in einen Kalender des Handys geschrieben hat, kommt
+          // von dort zurueck. Beide zu nehmen hiesse zweimal klingeln.
+          ...GeraeteSchreiber.ohneZurueckgekommene(await _icsTermine(), eigene)
         ];
         final alleTodos = await LocalService.getAllTodos();
 
@@ -628,9 +632,12 @@ class DepartureReminderService {
 
     var termine = const <Abfahrt>[];
     try {
+      final eigene = await LocalService.getAllEvents();
       termine = plan(
-        events: TravelService.resolveAll(
-            [...await LocalService.getAllEvents(), ...await _icsTermine()]),
+        events: TravelService.resolveAll([
+          ...eigene,
+          ...GeraeteSchreiber.ohneZurueckgekommene(await _icsTermine(), eigene)
+        ]),
         todos: TravelService.resolveTodos(await LocalService.getAllTodos()),
         now: DateTime.now(),
         leadMinutes: vorlauf,

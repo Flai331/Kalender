@@ -525,6 +525,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     if (wahl == null || !mounted) return;
+
+    // Beim Abschalten und beim Wechsel: die Kopien im alten Kalender stehen
+    // sonst fuer immer dort, veralten still und tauchen irgendwann als
+    // fremde Termine wieder auf. Geloescht wird nur, was die App selbst
+    // angelegt hat, und nur auf ausdrueckliche Ansage.
+    if (wahl != GeraeteSchreiber.ziel &&
+        GeraeteSchreiber.anzahlGeschrieben > 0) {
+      await _alteKopienKlaeren();
+      if (!mounted) return;
+    }
+
     if (wahl.isEmpty) {
       await GeraeteSchreiber.setZiel(null);
       if (!mounted) return;
@@ -545,6 +556,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ? 'Neue Termine gehen jetzt nach „$name".'
         : '$zahl Termine nach „$name" geschrieben.',
         sekunden: 5);
+  }
+
+  /// Fragt, ob die Kopien im bisherigen Kalender weg sollen.
+  ///
+  /// Loeschen heisst hier: wirklich aus dem Kalender des Handys, und bei
+  /// einem Konto-Kalender damit auch vom Server. Darum wird gefragt und
+  /// nicht einfach gemacht.
+  Future<void> _alteKopienKlaeren() async {
+    final zahl = GeraeteSchreiber.anzahlGeschrieben;
+    final woher = GeraeteSchreiber.zielName;
+    final weg = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Und die bisherigen?',
+            style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
+        content: Text(
+          'Die App hat $zahl Termine'
+          '${woher == null ? '' : ' nach „$woher"'} geschrieben. '
+          'Sollen die dort wieder verschwinden? Sonst bleiben sie stehen '
+          'und werden nicht mehr nachgefuehrt.',
+          style:
+              const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stehen lassen',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Entfernen',
+                style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    if (weg != true) return;
+    final zahlWeg = await GeraeteSchreiber.alleLoeschen();
+    if (!mounted) return;
+    _melden('$zahlWeg Termine wieder entfernt.');
   }
 
   /// Fragt nach dem Standort und sagt, was dabei herauskam.

@@ -21,6 +21,7 @@ import '../services/beschreibung.dart';
 import '../services/todo_freigabe_service.dart';
 import '../services/travel_service.dart';
 import '../services/widget_service.dart';
+import '../services/geraete_schreiber.dart';
 import '../services/ics_service.dart';
 import '../models/ics_source.dart';
 import 'week_day_column.dart';
@@ -411,7 +412,12 @@ class WeekScreenState extends State<WeekScreen> {
         !e.endTime.isBefore(start) &&
         !_overriddenIcsIds.contains(e.id);
     setState(() {
-      _icsEvents = abruf.events.where(sichtbar).toList();
+      // Was die App selbst in einen Kalender des Handys geschrieben hat,
+      // kommt von dort zurueck - auf drei Wegen, und nur auf einem davon mit
+      // der Kennung von damals. Darum hier noch einmal nach Titel und
+      // Beginn, sonst stuende jeder eigene Termin zweimal da.
+      _icsEvents = GeraeteSchreiber.ohneZurueckgekommene(
+          abruf.events.where(sichtbar).toList(), _events);
     });
   }
 
