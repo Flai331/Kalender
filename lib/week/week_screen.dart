@@ -86,6 +86,12 @@ class WeekScreenState extends State<WeekScreen> {
   (DateTime, List<Zeitblock>)? _belegtHeute;
   List<Todo> _unscheduled = [];
 
+  /// Laeuft gerade ein Abruf?
+  ///
+  /// Ohne das stiessen sich zwei an: der Abruf meldet am Ende eine neue
+  /// Fassung, und wer darauf hoert, faengt noch einen an.
+  bool _icsLaedt = false;
+
   /// Das To-do, das gerade auf seinen Platz wartet.
   ///
   /// Ein Tipp in der Leiste nimmt es in die Hand, der naechste Tipp im
@@ -365,7 +371,13 @@ class WeekScreenState extends State<WeekScreen> {
   Future<List<IcsSource>> _loadIcsEvents() async {
     final sofort = IcsService.letzterStand;
     if (sofort != null && mounted) _zeigeIcs(sofort);
-    final abruf = await IcsService.abrufen();
+    _icsLaedt = true;
+    final Abruf abruf;
+    try {
+      abruf = await IcsService.abrufen();
+    } finally {
+      _icsLaedt = false;
+    }
     if (!mounted) return abruf.fehler;
     _zeigeIcs(abruf);
     return abruf.fehler;
@@ -376,8 +388,13 @@ class WeekScreenState extends State<WeekScreen> {
   /// Die Planung frischt den Puffer jede Viertelstunde auf. Ohne das hier
   /// saehe die Woche davon nichts, solange niemand blaettert.
   void _icsPufferNeu() {
+    if (!mounted) return;
     final stand = IcsService.letzterStand;
-    if (stand != null && mounted) _zeigeIcs(stand);
+    if (stand != null) _zeigeIcs(stand);
+    // Gilt der Puffer nicht mehr — jemand hat in den Einstellungen etwas
+    // geaendert —, muss wirklich neu geholt werden. Sonst sieht man die
+    // Aenderung erst, wenn man das naechste Mal blaettert.
+    if (IcsService.pufferAlter == null && !_icsLaedt) _loadIcsEvents();
   }
 
   /// Uebernimmt einen Abruf in die Ansicht.

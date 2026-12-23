@@ -26,6 +26,7 @@ END:VCALENDAR''';
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    IcsService.pufferLeeren();
     ordner = await Directory.systemTemp.createTemp('ics_sichtbar');
     datei = File('${ordner.path}/kalender.ics');
     await datei.writeAsString(einTermin);
@@ -106,6 +107,34 @@ END:VCALENDAR''';
       await IcsService.saveSources([quelle.copyWith(visible: true)]);
 
       expect(await IcsService.fetchEvents(), hasLength(1));
+    });
+
+    test('ausgeblendet fällt sofort aus dem Puffer', () async {
+      // Der Puffer wird gezeigt, während neu geholt wird. Bliebe der
+      // ausgeblendete Kalender darin stehen, sähe man ihn weiter.
+      final quelle = await IcsService.addFile(datei.path, 'Arbeit');
+      await IcsService.abrufen();
+      expect(IcsService.letzterStand?.events, hasLength(1));
+
+      await IcsService.saveSources([quelle.copyWith(visible: false)]);
+      expect(IcsService.letzterStand?.events ?? const [], isEmpty,
+          reason: 'sofort, nicht erst beim nächsten Abruf');
+    });
+
+    test('und er kommt nach einem Neustart nicht zurück', () async {
+      IcsService.pufferOrdner = ordner;
+      addTearDown(() => IcsService.pufferOrdner = null);
+
+      final quelle = await IcsService.addFile(datei.path, 'Arbeit');
+      await IcsService.abrufen();
+      await IcsService.pufferSichern();
+
+      // Ausgeblendet, ohne dass danach noch einmal geholt wurde: in der
+      // Datei stehen seine Termine also noch.
+      await IcsService.saveSources([quelle.copyWith(visible: false)]);
+      IcsService.pufferLeeren();
+      await IcsService.pufferLaden();
+      expect(IcsService.letzterStand?.events ?? const [], isEmpty);
     });
 
     test('nur der ausgeblendete fällt weg, der andere bleibt', () async {

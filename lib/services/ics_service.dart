@@ -172,8 +172,9 @@ class IcsService {
   /// und wird ersetzt, sobald der Abruf durch ist. Ist die Datei juenger
   /// als [pufferFrist], spart sie den Abruf ganz.
   ///
-  /// Termine von Kalendern, die es nicht mehr gibt, bleiben draussen: sonst
-  /// stuende ein entferntes Abonnement nach dem naechsten Start wieder da.
+  /// Termine von Kalendern, die es nicht mehr gibt — oder die ausgeblendet
+  /// sind —, bleiben draussen: sonst stuende ein entferntes oder
+  /// ausgeblendetes Abonnement nach dem naechsten Start wieder da.
   static Future<void> pufferLaden() async {
     if (_letzter != null) return;
     try {
@@ -184,7 +185,13 @@ class IcsService {
       final stand = DateTime.tryParse('${roh['stand']}')?.toLocal();
       final liste = roh['events'];
       if (stand == null || liste is! List) return;
-      final bekannt = (await getSources()).map((s) => s.id).toSet();
+      // Nur **sichtbare**: ein ausgeblendeter Kalender stand nach dem
+      // naechsten Start sonst wieder da, und weil die Datei frisch war,
+      // blieb er eine Viertelstunde stehen.
+      final bekannt = (await getSources())
+          .where((s) => s.visible)
+          .map((s) => s.id)
+          .toSet();
       final events = <CalendarEvent>[];
       for (final e in liste) {
         if (e is! Map) continue;
@@ -277,10 +284,35 @@ class IcsService {
   static Future<void> saveSources(List<IcsSource> sources) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_sourcesKey, IcsSource.listToJson(sources));
-    // Jede Aenderung an der Liste macht den Puffer ungueltig: ein
-    // ausgeblendeter Kalender muss sofort verschwinden, ein neuer sofort
-    // da sein, und Farbe und Name stecken in den geholten Terminen drin.
+    // Jede Aenderung an der Liste macht den Puffer ungueltig: ein neuer
+    // Kalender soll sofort da sein, und Farbe und Name stecken in den
+    // geholten Terminen drin.
+    //
+    // Ausgeblendete fliegen **sofort** heraus, nicht erst beim naechsten
+    // Abruf. Sonst stuenden sie weiter in der Woche: der Puffer wird ja
+    // gezeigt, waehrend neu geholt wird — und genau das war der Fehler.
+    final letzter = _letzter;
+    if (letzter != null) {
+      _letzter = nurSichtbare(
+          letzter, sources.where((s) => s.visible).map((s) => s.id).toSet());
+    }
     pufferVeralten();
+    revision.value++;
+  }
+
+  /// Wirft aus einem Abruf, was zu keinem sichtbaren Kalender gehoert.
+  ///
+  /// Gibt denselben Abruf zurueck, wenn nichts wegfaellt — dann muss auch
+  /// niemand neu zeichnen.
+  @visibleForTesting
+  static Abruf nurSichtbare(Abruf abruf, Set<String> sichtbar) {
+    bool bleibt(CalendarEvent e) =>
+        e.icsSourceId == null || sichtbar.contains(e.icsSourceId);
+    if (abruf.events.every(bleibt)) return abruf;
+    return (
+      events: abruf.events.where(bleibt).toList(),
+      fehler: abruf.fehler.where((s) => sichtbar.contains(s.id)).toList(),
+    );
   }
 
   static Future<IcsSource> addUrl(String url, String name) async {
