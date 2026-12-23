@@ -15,6 +15,7 @@ import '../models/vorlage.dart';
 import '../models/week_note.dart';
 import '../models/app_category.dart';
 import 'travel_service.dart';
+import 'geraete_schreiber.dart';
 
 class LocalService {
   static late AppDatabase _db;
@@ -70,12 +71,19 @@ class LocalService {
             updatedAt: Value(now),
           ),
         );
+    // Und in den Kalender des Handys, falls einer eingestellt ist. Hier
+    // und nicht an den einzelnen Bildschirmen: ein Termin wird an einem
+    // halben Dutzend Stellen gespeichert (Formular, Ziehen, Status), und
+    // jede muesste sonst daran denken. Ohne await — das Speichern soll
+    // nicht darauf warten, dass der Kalenderspeicher fertig ist.
+    unawaited(GeraeteSchreiber.schreiben(event));
   }
 
   static Future<void> deleteEvent(String id) async {
     await (_db.delete(_db.eventsCache)
           ..where((e) => e.id.equals(id)))
         .go();
+    unawaited(GeraeteSchreiber.loeschen(id));
   }
 
   // ── Todos ────────────────────────────────────────────────────────────────

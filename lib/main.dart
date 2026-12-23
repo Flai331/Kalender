@@ -17,6 +17,7 @@ import 'places/place_suggest_screen.dart';
 import 'services/place_reminder_service.dart';
 import 'services/reminder_service.dart';
 import 'services/category_service.dart';
+import 'services/geraete_schreiber.dart';
 import 'services/ics_service.dart';
 import 'services/todo_freigabe_service.dart';
 import 'services/travel_service.dart';
@@ -64,6 +65,9 @@ void main() async {
   // Der letzte Stand der Abonnements von der Platte: ohne ihn steht die
   // Woche nach jedem Start leer da, bis sie geantwortet haben.
   await IcsService.pufferLaden();
+  // In welchen Kalender des Handys geschrieben wird, und was schon
+  // drueben steht.
+  await GeraeteSchreiber.load();
   await Fahrtplaner.load();
 
   // Namen und Farben der Kategorien; ohne sie zeigen Termine und Todos nur

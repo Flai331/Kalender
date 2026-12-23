@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kalender/models/ics_source.dart';
 import 'package:kalender/models/todo.dart';
 import 'package:kalender/services/fahrtplaner.dart';
+import 'package:kalender/models/calendar_event.dart';
 import 'package:kalender/services/geraete_kalender_service.dart';
+import 'package:kalender/services/geraete_schreiber.dart';
 import 'package:kalender/services/ics_service.dart';
 import 'package:kalender/services/travel_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -180,6 +182,32 @@ void main() {
       );
       expect(liste.map((k) => k.id), [mit.id]);
       expect(liste.single.adresse, 'Domshof 1, Bremen');
+    });
+  });
+
+  group('Die eigenen kommen nicht zurueck', () {
+    test('was die App hinuebergeschrieben hat, wird uebersprungen',
+        () async {
+      // Wer in denselben Kalender schreibt, den er abonniert hat, saehe
+      // seine Termine sonst doppelt: einmal als eigenen, einmal als
+      // importierten.
+      GeraeteSchreiber.resetForTesting();
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      GeraeteSchreiber.anlegenHaken = (_, __, ___) async => 'dev-eigen';
+      addTearDown(GeraeteSchreiber.resetForTesting);
+      await GeraeteSchreiber.schreiben(CalendarEvent(
+        id: 'e1',
+        title: 'Zahnarzt',
+        startTime: DateTime(2026, 3, 10, 9),
+        endTime: DateTime(2026, 3, 10, 10),
+      ));
+
+      GeraeteKalenderService.eventsHaken = (von, bis, kalender) async => [
+            handyTermin(eventId: 'dev-eigen', instanceId: 'dev-eigen'),
+            handyTermin(eventId: 'dev-fremd', instanceId: 'dev-fremd'),
+          ];
+      final a = await GeraeteKalenderService.events(quelle());
+      expect(a.events.map((e) => e.outlookEventId), ['dev-fremd']);
     });
   });
 

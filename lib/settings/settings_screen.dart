@@ -19,6 +19,7 @@ import '../services/daylight_service.dart';
 import '../services/fahrt_service.dart';
 import '../services/fahrtplaner.dart';
 import '../services/geo_service.dart';
+import '../services/geraete_schreiber.dart';
 import '../services/geraete_kalender_service.dart';
 import '../services/feedback_service.dart';
 import '../services/ics_service.dart';
@@ -442,6 +443,105 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _fahrzeitAn = an;
       _hatSchluessel = schluessel;
     });
+  }
+
+  /// Was unter „ins Handy schreiben" steht.
+  String _zielName() {
+    final ziel = GeraeteSchreiber.ziel;
+    if (ziel == null) {
+      return 'Aus — die Termine bleiben nur in dieser App';
+    }
+    final name = GeraeteSchreiber.zielName ?? 'Kalender des Handys';
+    return 'In „$name". Änderungen dort kommen nicht zurueck.';
+  }
+
+  /// Welchen Kalender man zum Schreiben nimmt.
+  ///
+  /// Nur einen: mehrere waeren ein Verteilproblem ohne Gewinn. Und nur
+  /// beschreibbare — in ein Abonnement kann niemand schreiben, auch die
+  /// Kalender-App des Handys nicht.
+  Future<void> _zielWaehlen() async {
+    final recht = await GeraeteKalenderService.rechtHolen();
+    if (!mounted) return;
+    if (recht != Kalenderrecht.da) {
+      await _kalenderRechtFehlt(recht);
+      return;
+    }
+    final alle = await GeraeteKalenderService.kalender();
+    if (!mounted) return;
+    final offen = alle.where((k) => !k.nurLesen).toList();
+    if (offen.isEmpty) {
+      _melden('Kein Kalender auf dem Handy nimmt Termine an.');
+      return;
+    }
+    final wahl = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Wohin schreiben?',
+            style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
+        children: [
+          for (final k in offen)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, k.id),
+              child: Row(
+                children: [
+                  Icon(Icons.circle,
+                      size: 12,
+                      color: k.farbe == null
+                          ? AppColors.primary
+                          : Color(k.farbe!)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(k.name,
+                            style: const TextStyle(
+                                color: AppColors.textPrimary, fontSize: 14)),
+                        if (k.konto != null)
+                          Text(k.konto!,
+                              style: const TextStyle(
+                                  color: AppColors.textDisabled,
+                                  fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                  if (GeraeteSchreiber.ziel == k.id)
+                    const Icon(Icons.check,
+                        size: 18, color: AppColors.primary),
+                ],
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, ''),
+            child: const Text('Gar nicht schreiben',
+                style: TextStyle(color: Colors.redAccent, fontSize: 14)),
+          ),
+        ],
+      ),
+    );
+    if (wahl == null || !mounted) return;
+    if (wahl.isEmpty) {
+      await GeraeteSchreiber.setZiel(null);
+      if (!mounted) return;
+      setState(() {});
+      _melden('Es wird nichts mehr ins Handy geschrieben.');
+      return;
+    }
+    final name = offen.firstWhere((k) => k.id == wahl).name;
+    await GeraeteSchreiber.setZiel(wahl, name: name);
+    if (!mounted) return;
+    setState(() {});
+    // Die Termine, die schon da sind, sollen nicht erst beim naechsten
+    // Bearbeiten drueben auftauchen.
+    final zahl = await GeraeteSchreiber.alleSchreiben(
+        await LocalService.getAllEvents());
+    if (!mounted) return;
+    _melden(zahl == 0
+        ? 'Neue Termine gehen jetzt nach „$name".'
+        : '$zahl Termine nach „$name" geschrieben.',
+        sekunden: 5);
   }
 
   /// Fragt nach dem Standort und sagt, was dabei herauskam.
@@ -1557,6 +1657,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
+              ),
+              _ActionTile(
+                icon: Icons.drive_file_move_outline,
+                iconColor: AppColors.primary,
+                title: 'Eigene Termine ins Handy schreiben',
+                subtitle: _zielName(),
+                actionLabel: GeraeteSchreiber.an ? 'Ändern' : 'Wählen',
+                actionColor: AppColors.primary,
+                onAction: _zielWaehlen,
               ),
             ],
           ),

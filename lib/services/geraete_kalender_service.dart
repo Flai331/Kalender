@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../models/calendar_event.dart';
 import 'beschreibung.dart';
+import 'geraete_schreiber.dart';
 import '../models/ics_source.dart';
 
 /// Ein Kalender, der auf dem Handy selbst liegt.
@@ -162,6 +163,10 @@ class GeraeteKalenderService {
   @visibleForTesting
   static CalendarEvent? ausEvent(dc.Event e, IcsSource quelle) {
     if (e.status == dc.EventStatus.canceled) return null;
+    // Was die App selbst hinuebergeschrieben hat, kommt nicht zurueck:
+    // sonst stuende jeder eigene Termin zweimal da, einmal als eigener
+    // und einmal als importierter.
+    if (GeraeteSchreiber.istEigen(e.eventId)) return null;
     final titel = e.title.trim();
     final ort = (e.location ?? '').trim();
     // Ein Termin ohne Dauer waere in der Woche ein unsichtbarer Strich.

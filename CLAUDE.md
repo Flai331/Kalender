@@ -167,6 +167,8 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Abo-Termine stehen nach einem Start grau da | `CalendarEvent.toJson` speichert `calendarColor` nicht | beim Sichern eigens dazuschreiben (`IcsService._alsJson`) |
 | Ein ausgeblendeter Kalender ist noch eine Viertelstunde zu sehen | der Puffer wusste nichts von der Änderung | `saveSources` ruft `pufferVeralten()` |
 | Ein ausgeblendeter Kalender steht weiter in der Woche | der Puffer wird gezeigt, während neu geholt wird, und hielt seine Termine noch | `saveSources` wirft sie mit `nurSichtbare` **sofort** aus `_letzter`; `pufferLaden` nimmt nur **sichtbare** Quellen |
+| Eigene Termine stehen doppelt in der Woche | derselbe Kalender wird beschrieben **und** abonniert | `GeraeteSchreiber.istEigen` — beim Lesen überspringen |
+| Nach einer Sicherung auf einem **anderen** Handy wird nichts mehr geschrieben | die Kennung des Zielkalenders gilt dort nicht | Zielkalender in den Einstellungen neu wählen |
 | Ein kaputter Termin, und kein Wecker steht mehr | `_einmalPlanen` hatte **ein** try um die ganze Schleife | je Meldung ein eigenes try/catch |
 | Kanal lauter stellen wirkt nicht | Wichtigkeit eines Kanals steht ab Anlage fest | je Stufe ein eigener `channelId` (`abfahrt_<id>`) |
 | Diagnose stürzt ab, statt zu berichten | `getNotificationChannels()` wirft bei unbekannter Wichtigkeit; ohne Plattform wirft jeder Plugin-Aufruf | jede Nachfrage in `ReminderService` fängt selbst und gibt `null`/leer |
@@ -474,6 +476,45 @@ saehe die Wochenansicht davon nichts, solange niemand blaettert.
 In der Wochenansicht zeichnet `_loadIcsEvents` darum **zweimal**: erst
 `IcsService.letzterStand` ohne zu warten, dann das Ergebnis des Abrufs. Ist
 der Puffer frisch, ist beides dieselbe Liste.
+
+## In den Kalender des Handys schreiben (`services/geraete_schreiber.dart`)
+
+Eigene Termine stehen auf Wunsch auch in der Kalender-App des Handys — auf
+der Uhr, im Auto, neben allem anderen. In **einen** selbst gewaehlten
+Kalender (Einstellungen → Kalender → *Eigene Termine ins Handy
+schreiben*), und nur in beschreibbare: in ein Abonnement kann niemand
+schreiben.
+
+**Nur in eine Richtung.** Was drueben geaendert wird, kommt nicht zurueck.
+Sonst muesste die App entscheiden, welche von zwei Fassungen gilt, und das
+kann sie nicht wissen. Der Handy-Kalender ist ein Schaufenster, keine
+zweite Datenbank.
+
+| Was | Wo | Wie |
+|-----|-----|-----|
+| Anlegen und Ändern | `LocalService.saveEvent` | `unawaited(GeraeteSchreiber.schreiben(e))` |
+| Loeschen | `LocalService.deleteEvent` | `unawaited(GeraeteSchreiber.loeschen(id))` |
+| Erstabgleich | beim Waehlen des Ziels | `alleSchreiben(LocalService.getAllEvents())` |
+
+**Warum in `LocalService` und nicht an den Bildschirmen:** ein Termin wird
+an einem halben Dutzend Stellen gespeichert (Formular, Ziehen, Status,
+Übernehmen eines Abo-Termins). Jede muesste sonst daran denken.
+
+**Die Tabelle `geraete_geschriebene`** (Kennung hier → Kennung drueben) ist
+aus zwei Gruenden noetig: zum Ändern und Loeschen braucht es die Kennung
+drueben, und wer denselben Kalender **auch abonniert** hat, saehe seine
+Termine sonst doppelt — `GeraeteKalenderService.ausEvent` ueberspringt
+darum, was `GeraeteSchreiber.istEigen` kennt.
+
+* Steht ein Termin drueben nicht mehr (von Hand geloescht), legt der
+  naechste Versuch ihn neu an.
+* Ein **Wechsel** des Zielkalenders leert die Tabelle: die Kennungen gelten
+  dort nicht. **Abschalten** laesst sie stehen, sonst bekaeme man beim
+  Wiedereinschalten lauter zweite Kopien.
+* `schreiben` wirft nie. Ein Termin, der nicht hinueberkommt, ist
+  aergerlich — aber kein Grund, das Speichern scheitern zu lassen.
+* Nur `source == 'app'`: ein importierter Termin steht in seinem Kalender
+  schon.
 
 ## Die Kalender des Handys (`services/geraete_kalender_service.dart`)
 

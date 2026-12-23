@@ -1,0 +1,187 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kalender/models/calendar_event.dart';
+import 'package:kalender/services/geraete_schreiber.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Was man hier plant, soll auch in der Kalender-App des Handys stehen —
+/// in **einem** selbst gewählten Kalender, und nur in eine Richtung.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final start = DateTime(2026, 3, 10, 9);
+
+  CalendarEvent termin({
+    String id = 'e1',
+    String titel = 'Zahnarzt',
+    String quelle = 'app',
+    String? adresse,
+    DateTime? anfang,
+    DateTime? ende,
+    bool ganztags = false,
+  }) =>
+      CalendarEvent(
+        id: id,
+        title: titel,
+        startTime: anfang ?? start,
+        endTime: ende ?? (anfang ?? start).add(const Duration(hours: 1)),
+        source: quelle,
+        address: adresse,
+        isAllDay: ganztags,
+      );
+
+  late List<(String, String)> angelegt;
+  late List<String> geaendert;
+  late List<String> geloescht;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    GeraeteSchreiber.resetForTesting();
+    angelegt = [];
+    geaendert = [];
+    geloescht = [];
+    GeraeteSchreiber.anlegenHaken = (kalender, event, ende) async {
+      angelegt.add((kalender, event.title));
+      return 'dev-${angelegt.length}';
+    };
+    GeraeteSchreiber.aendernHaken = (drueben, event, ende) async {
+      geaendert.add(drueben);
+    };
+    GeraeteSchreiber.loeschenHaken = (drueben) async {
+      geloescht.add(drueben);
+    };
+  });
+
+  tearDown(GeraeteSchreiber.resetForTesting);
+
+  group('Ohne Ziel passiert nichts', () {
+    test('kein Kalender gewählt', () async {
+      expect(GeraeteSchreiber.an, isFalse);
+      expect(await GeraeteSchreiber.schreiben(termin()), isFalse);
+      expect(angelegt, isEmpty);
+    });
+
+    test('auch das Löschen geht dann ins Leere', () async {
+      await GeraeteSchreiber.loeschen('e1');
+      expect(geloescht, isEmpty);
+    });
+  });
+
+  group('Mit Ziel', () {
+    setUp(() => GeraeteSchreiber.setZiel('kal-7', name: 'Privat'));
+
+    test('ein eigener Termin wird angelegt', () async {
+      expect(await GeraeteSchreiber.schreiben(termin()), isTrue);
+      expect(angelegt, [('kal-7', 'Zahnarzt')]);
+      expect(GeraeteSchreiber.geraeteId('e1'), 'dev-1');
+    });
+
+    test('beim zweiten Mal wird geändert, nicht noch einmal angelegt',
+        () async {
+      await GeraeteSchreiber.schreiben(termin());
+      await GeraeteSchreiber.schreiben(termin(titel: 'Zahnarzt, später'));
+      expect(angelegt, hasLength(1));
+      expect(geaendert, ['dev-1']);
+    });
+
+    test('ein importierter Termin bleibt, wo er ist', () async {
+      // Er steht in seinem Kalender schon. Ihn zu kopieren hieße, ihn
+      // zweimal zu haben.
+      expect(await GeraeteSchreiber.schreiben(termin(quelle: 'ics')), isFalse);
+      expect(angelegt, isEmpty);
+    });
+
+    test('gelöscht wird drüben mit', () async {
+      await GeraeteSchreiber.schreiben(termin());
+      await GeraeteSchreiber.loeschen('e1');
+      expect(geloescht, ['dev-1']);
+      expect(GeraeteSchreiber.geraeteId('e1'), isNull);
+    });
+
+    test('drüben von Hand gelöscht: der nächste Versuch legt neu an',
+        () async {
+      await GeraeteSchreiber.schreiben(termin());
+      GeraeteSchreiber.aendernHaken = (_, __, ___) async =>
+          throw Exception('gibt es nicht mehr');
+      expect(await GeraeteSchreiber.schreiben(termin()), isTrue);
+      expect(angelegt, hasLength(2));
+      expect(GeraeteSchreiber.geraeteId('e1'), 'dev-2');
+    });
+
+    test('klappt es gar nicht, ist das kein Weltuntergang', () async {
+      GeraeteSchreiber.anlegenHaken = (_, __, ___) async =>
+          throw Exception('kein Recht');
+      expect(await GeraeteSchreiber.schreiben(termin()), isFalse);
+      expect(GeraeteSchreiber.geraeteId('e1'), isNull);
+    });
+
+    test('ein Termin ohne Dauer bekommt eine halbe Stunde', () async {
+      // createEvent wirft, wenn das Ende vor dem Anfang liegt.
+      DateTime? gesehen;
+      GeraeteSchreiber.anlegenHaken = (_, event, ende) async {
+        gesehen = ende;
+        return 'dev-x';
+      };
+      await GeraeteSchreiber.schreiben(termin(ende: start));
+      expect(gesehen, start.add(const Duration(minutes: 30)));
+    });
+
+    test('alle auf einmal, und nur die eigenen', () async {
+      final zahl = await GeraeteSchreiber.alleSchreiben([
+        termin(id: 'a'),
+        termin(id: 'b'),
+        termin(id: 'c', quelle: 'ics'),
+      ]);
+      expect(zahl, 2);
+      expect(angelegt, hasLength(2));
+    });
+  });
+
+  group('Die eigenen wiedererkennen', () {
+    test('was hinübergeschrieben wurde, gilt als eigen', () async {
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      // Sonst stünde jeder eigene Termin zweimal da: einmal als eigener
+      // und einmal als importierter.
+      expect(GeraeteSchreiber.istEigen('dev-1'), isTrue);
+      expect(GeraeteSchreiber.istEigen('dev-fremd'), isFalse);
+    });
+  });
+
+  group('Das Ziel wechseln', () {
+    test('ein anderer Kalender fängt von vorne an', () async {
+      // Die Kennungen von drüben gelten im neuen Kalender nicht.
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      expect(GeraeteSchreiber.geraeteId('e1'), 'dev-1');
+
+      await GeraeteSchreiber.setZiel('kal-9', name: 'Arbeit');
+      expect(GeraeteSchreiber.geraeteId('e1'), isNull);
+      await GeraeteSchreiber.schreiben(termin());
+      expect(angelegt.last, ('kal-9', 'Zahnarzt'));
+    });
+
+    test('abschalten behält, was schon drüben steht', () async {
+      // Wer wieder einschaltet, soll keine zweiten Kopien bekommen.
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      await GeraeteSchreiber.setZiel(null);
+      expect(GeraeteSchreiber.an, isFalse);
+      expect(GeraeteSchreiber.geraeteId('e1'), 'dev-1');
+
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      expect(angelegt, hasLength(1), reason: 'geändert, nicht neu angelegt');
+    });
+
+    test('Name und Kennung überleben einen Neustart', () async {
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+      await GeraeteSchreiber.schreiben(termin());
+      GeraeteSchreiber.resetForTesting();
+      await GeraeteSchreiber.load();
+      expect(GeraeteSchreiber.ziel, 'kal-7');
+      expect(GeraeteSchreiber.zielName, 'Privat');
+      expect(GeraeteSchreiber.geraeteId('e1'), 'dev-1');
+      expect(GeraeteSchreiber.istEigen('dev-1'), isTrue);
+    });
+  });
+}
