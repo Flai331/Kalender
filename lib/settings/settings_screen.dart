@@ -2425,11 +2425,14 @@ class _Section extends StatelessWidget {
               letterSpacing: 0.8),
         ),
         const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(12),
-          ),
+        // Material statt Container: eine ListTile malt ihren Hintergrund
+        // und das Tippkringel auf das naechste Material darueber. Lag ein
+        // eingefaerbter Container dazwischen, verschluckte der beides —
+        // ein Tipp sah aus, als passierte nichts.
+        Material(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
           child: Column(children: children),
         ),
       ],

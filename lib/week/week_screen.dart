@@ -1291,40 +1291,54 @@ class WeekScreenState extends State<WeekScreen> {
           );
         }
         return GestureDetector(
+          key: const ValueKey('todo_pool'),
           // Ein Wisch nach oben holt das grosse Blatt. Waagerecht scrollt
           // die Kachelreihe weiter — die beiden kommen sich nicht ins
           // Gehege.
           onVerticalDragEnd: (d) {
             if ((d.primaryVelocity ?? 0) < -120) _blattOeffnen();
           },
+          // Die Leiste des Handys aussparen: eine bottomNavigationBar sitzt
+          // am unteren Rand, und darueber liegt bei Tastennavigation die
+          // Leiste. Von den 72 Punkten blieben so keine 25 — die
+          // Kachelreihe steckte dahinter. Die Farbe liegt aussen, sonst
+          // sieht man unter der Leiste den Kalender durchscheinen.
           child: Container(
-          height: 72,
-          color: AppColors.surface,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _poolKopf(alle.length),
-              Expanded(
-                child: _inDerHand != null
-                    ? _handLeiste()
-                    : _unscheduled.isEmpty
-                    ? Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 10),
-                          child: Text(
-                              'In „${ListenService.nameOf(_poolListe)}" ist '
-                              'nichts offen',
-                              style: const TextStyle(
-                                  color: AppColors.textDisabled,
-                                  fontSize: 12)),
-                        ),
-                      )
-                    : _poolChips(),
+            color: AppColors.surface,
+            child: SafeArea(
+              top: false,
+              child: SizedBox(
+                height: 72,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _poolKopf(alle.length),
+                    Expanded(
+                      child: _inDerHand != null
+                          ? _handLeiste()
+                          : _unscheduled.isEmpty
+                              ? Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.only(left: 10),
+                                    child: Text(
+                                        'In „'
+                                        '${ListenService.nameOf(_poolListe)}'
+                                        '" ist nichts offen',
+                                        style: const TextStyle(
+                                            color: AppColors.textDisabled,
+                                            fontSize: 12)),
+                                  ),
+                                )
+                              : _poolChips(),
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
-        ));
+        );
       },
     );
   }

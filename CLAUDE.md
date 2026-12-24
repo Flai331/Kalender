@@ -167,6 +167,8 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Abo-Termine stehen nach einem Start grau da | `CalendarEvent.toJson` speichert `calendarColor` nicht | beim Sichern eigens dazuschreiben (`IcsService._alsJson`) |
 | Ein ausgeblendeter Kalender ist noch eine Viertelstunde zu sehen | der Puffer wusste nichts von der Änderung | `saveSources` ruft `pufferVeralten()` |
 | Ein ausgeblendeter Kalender steht weiter in der Woche | der Puffer wird gezeigt, während neu geholt wird, und hielt seine Termine noch | `saveSources` wirft sie mit `nurSichtbare` **sofort** aus `_letzter`; `pufferLaden` nimmt nur **sichtbare** Quellen |
+| Die To-do-Leiste unten ist fast weg | sie sitzt als `bottomNavigationBar`, und Scaffold spart die Navigationsleiste dort **nicht** aus | `SafeArea(top: false)` drin, Farbe außen — sonst scheint der Kalender durch |
+| Ein Tipp auf eine Zeile in den Einstellungen fühlt sich tot an | ein eingefärbter `Container` zwischen `Material` und `ListTile` verschluckt das Kringel | `_Section` benutzt `Material(color:, borderRadius:, clipBehavior:)` |
 | Die unteren Knöpfe eines Blatts sind halb verdeckt | die Navigationsleiste des Handys liegt darüber | `SafeArea(top: false)` im Blatt — `showModalBottomSheet` spart sie **nicht** von selbst aus |
 | Eigene Termine stehen doppelt in der Woche | derselbe Kalender wird beschrieben **und** abonniert | `GeraeteSchreiber.istEigen` — beim Lesen überspringen |
 | Eigene Termine stehen in **Outlook** doppelt | ein übernommener Abo-Termin wird als eigener zurückgeschrieben | bekannt: das Original im fremden Kalender bleibt, die App kann es nicht ändern |
