@@ -1,8 +1,11 @@
+import 'package:device_calendar_plus/device_calendar_plus.dart' as dc;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kalender/db/app_database.dart';
 import 'package:kalender/models/calendar_event.dart';
+import 'package:kalender/services/geraete_kalender_service.dart';
+import 'package:kalender/services/geraete_schreiber.dart';
 import 'package:kalender/services/local_service.dart';
 import 'package:kalender/services/todo_freigabe_service.dart';
 import 'package:kalender/week/event_edit_screen.dart';
@@ -104,5 +107,73 @@ void main() {
     await tester.tap(find.text('Nur zur Info'));
     await tester.pump();
     expect(kachel(tester), isNull);
+  });
+
+  group('In welchen Kalender des Handys', () {
+    setUp(() async {
+      GeraeteKalenderService.kalenderHaken = () async => [
+            const dc.Calendar(id: 'kal-7', name: 'Privat', readOnly: false),
+            const dc.Calendar(id: 'kal-9', name: 'Arbeit', readOnly: false),
+            const dc.Calendar(id: 'abo', name: 'Dienstplan', readOnly: true),
+          ];
+      GeraeteSchreiber.resetForTesting();
+      await GeraeteSchreiber.setZiel('kal-7', name: 'Privat');
+    });
+
+    tearDown(() {
+      GeraeteKalenderService.haekenZurueck();
+      GeraeteSchreiber.resetForTesting();
+    });
+
+    DropdownButton<String> auswahl(WidgetTester tester) =>
+        tester.widget<DropdownButton<String>>(
+            find.byType(DropdownButton<String>));
+
+    testWidgets('steht auf der Vorgabe, mit ihrem Namen', (tester) async {
+      await oeffne(tester, termin());
+      expect(find.text('Im Handy-Kalender'), findsOneWidget);
+      expect(auswahl(tester).value, '*');
+      expect(find.text('Vorgabe (Privat)'), findsOneWidget);
+    });
+
+    testWidgets('ein Abo steht nicht zur Wahl', (tester) async {
+      // In einen abonnierten Kalender kann niemand schreiben.
+      await oeffne(tester, termin());
+      final werte =
+          auswahl(tester).items!.map((e) => e.value).toList();
+      expect(werte, ['*', 'kal-7', 'kal-9', '']);
+    });
+
+    testWidgets('gewählt und gespeichert gilt der andere Kalender',
+        (tester) async {
+      await oeffne(tester, termin());
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Arbeit').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+      expect(GeraeteSchreiber.zielFuer('e1'), 'kal-9');
+      expect(GeraeteSchreiber.folgtVorgabe('e1'), isFalse);
+    });
+
+    testWidgets('„Gar nicht" laesst diesen einen weg', (tester) async {
+      await oeffne(tester, termin());
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gar nicht').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+      expect(GeraeteSchreiber.zielFuer('e1'), isNull);
+    });
+
+    testWidgets('ohne Ziel und ohne eigene Wahl gibt es die Zeile nicht',
+        (tester) async {
+      // Dann hat die App womoeglich nicht einmal das Leserecht.
+      await GeraeteSchreiber.setZiel(null);
+      await oeffne(tester, termin());
+      expect(find.text('Im Handy-Kalender'), findsNothing);
+    });
   });
 }

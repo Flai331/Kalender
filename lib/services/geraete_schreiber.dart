@@ -9,9 +9,12 @@ import '../models/calendar_event.dart';
 /// Schreibt die eigenen Termine in **einen** Kalender des Handys.
 ///
 /// Damit steht, was man hier plant, auch in der Kalender-App, auf der Uhr
-/// und im Auto. Nur in einen einzigen, vom Menschen gewaehlten Kalender:
-/// mehrere waeren ein Verteilproblem ohne Gewinn, und in einen fremden
-/// Dienstplan zu schreiben waere dreist.
+/// und im Auto. Je Termin in genau einen Kalender: in den der Vorgabe aus
+/// den Einstellungen, oder in einen eigenen, der am Termin steht
+/// ([zielFuer]). Denselben Termin in mehrere zu schreiben hiesse, ihn
+/// mehrfach zu haben — es geht um welchen, nicht um wie viele. In einen
+/// fremden Dienstplan zu schreiben waere ohnehin dreist, darum stehen nur
+/// beschreibbare Kalender zur Wahl.
 ///
 /// **Nur in eine Richtung.** Was in der Kalender-App geaendert wird, kommt
 /// nicht zurueck \u2014 sonst muesste die App entscheiden, welche von zwei
@@ -31,11 +34,23 @@ class GeraeteSchreiber {
   static const String zielKey = 'geraete_ziel_kalender';
   static const String zielNameKey = 'geraete_ziel_name';
   static const String paareKey = 'geraete_geschriebene';
+  static const String paareKalenderKey = 'geraete_geschriebene_kal';
+  static const String jeTerminKey = 'geraete_ziel_je_termin';
 
   static String? _ziel;
   static String? _zielName;
   static Map<String, String> _paare = {};
   static Set<String> _drueben = {};
+
+  /// In welchem Kalender die Kopie eines Termins liegt.
+  ///
+  /// Getrennt von [_paare], damit ein alter Stand ohne diese Angabe weiter
+  /// gelesen werden kann: fehlt sie, gilt der Kalender der Vorgabe.
+  static Map<String, String> _paareKalender = {};
+
+  /// Wohin ein einzelner Termin geht, wenn nicht in den Vorgabe-Kalender.
+  /// Ein leerer Wert heisst: dieser eine gar nicht.
+  static Map<String, String> _jeTermin = {};
 
   /// Zaehlt hoch, wenn sich das Ziel aendert.
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
@@ -56,6 +71,8 @@ class GeraeteSchreiber {
     _ziel = prefs.getString(zielKey);
     _zielName = prefs.getString(zielNameKey);
     _paare = _lesen(prefs.getString(paareKey));
+    _paareKalender = _lesen(prefs.getString(paareKalenderKey));
+    _jeTermin = _lesen(prefs.getString(jeTerminKey));
     _drueben = _paare.values.toSet();
   }
 
@@ -64,6 +81,8 @@ class GeraeteSchreiber {
     _ziel = null;
     _zielName = null;
     _paare = {};
+    _paareKalender = {};
+    _jeTermin = {};
     _drueben = {};
     anlegenHaken = null;
     aendernHaken = null;
@@ -88,7 +107,38 @@ class GeraeteSchreiber {
   static Future<void> _sichern() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(paareKey, jsonEncode(_paare));
+    await prefs.setString(paareKalenderKey, jsonEncode(_paareKalender));
     _drueben = _paare.values.toSet();
+  }
+
+  /// Wohin dieser eine Termin geht. Null heisst: gar nicht.
+  ///
+  /// Ohne eigene Wahl gilt die Vorgabe — wer nichts einstellt, bekommt
+  /// das, was in den Einstellungen steht.
+  static String? zielFuer(String appId) {
+    final eigen = _jeTermin[appId];
+    if (eigen == null) return _ziel;
+    return eigen.isEmpty ? null : eigen;
+  }
+
+  /// Folgt dieser Termin der Vorgabe?
+  static bool folgtVorgabe(String appId) => !_jeTermin.containsKey(appId);
+
+  /// Stellt ein, wohin dieser eine Termin geht.
+  ///
+  /// `null`: der Vorgabe folgen. Leer: diesen einen gar nicht schreiben.
+  /// Umgezogen wird beim naechsten [schreiben] — dort steht, wie die
+  /// alte Kopie wegkommt.
+  static Future<void> setZielFuer(String appId, String? kalenderId) async {
+    if (kalenderId == null) {
+      if (!_jeTermin.containsKey(appId)) return;
+      _jeTermin.remove(appId);
+    } else {
+      if (_jeTermin[appId] == kalenderId) return;
+      _jeTermin[appId] = kalenderId;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(jeTerminKey, jsonEncode(_jeTermin));
   }
 
   /// Stellt das Ziel ein. Null schaltet das Schreiben ab.
@@ -171,45 +221,58 @@ class GeraeteSchreiber {
         .toList();
   }
 
-  /// Sucht im Zielkalender nach Kopien desselben Termins und nimmt die
+  /// Sucht in den Zielkalendern nach Kopien desselben Termins und nimmt die
   /// ueberzaehligen weg. Gibt zurueck, wie viele es waren.
   ///
   /// Fuers Aufraeumen nach dem Fehler, bei dem jedes Speichern eine neue
   /// Kopie anlegte: die Kennungen der alten Kopien kennt niemand mehr, nur
-  /// ihr Titel und ihr Beginn verraten sie.
+  /// ihr Titel und ihr Beginn verraten sie. Durchsucht wird jeder Kalender,
+  /// in den ueberhaupt etwas geht — seit es ein Ziel je Termin gibt,
+  /// koennen das mehrere sein.
   static Future<int> doppelteAufraeumen(Iterable<CalendarEvent> eigene) async {
-    if (_ziel == null) return 0;
     final meine = eigene.where(gehoertHinueber).toList();
     if (meine.isEmpty) return 0;
 
-    var von = meine.first.startTime;
-    var bis = meine.first.startTime;
+    // Je Kalender: wohin welche Termine gehen, und von wann bis wann.
+    final nach = <String, List<CalendarEvent>>{};
     for (final e in meine) {
-      if (e.startTime.isBefore(von)) von = e.startTime;
-      if (e.startTime.isAfter(bis)) bis = e.startTime;
+      final ziel = zielFuer(e.id);
+      if (ziel == null) continue;
+      nach.putIfAbsent(ziel, () => []).add(e);
     }
-    final da = await _lesenDrueben(von, bis);
-    if (da.isEmpty) return 0;
+    if (nach.isEmpty) return 0;
 
     var zahl = 0;
-    for (final e in meine) {
-      final treffer = da[_schluessel(e.title, e.startTime)];
-      if (treffer == null || treffer.length < 2) continue;
-      // Einer bleibt stehen: der aus der Tabelle, sonst der erste.
-      final bleibt = treffer.firstWhere(_drueben.contains,
-          orElse: () => treffer.first);
-      for (final id in treffer) {
-        if (id == bleibt) continue;
-        try {
-          await (loeschenHaken ?? _loeschen)(id);
-          zahl++;
-        } catch (_) {
-          // Steht er drueben nicht mehr, ist das Ziel erreicht.
-        }
+    for (final eintrag in nach.entries) {
+      final liste = eintrag.value;
+      var von = liste.first.startTime;
+      var bis = liste.first.startTime;
+      for (final e in liste) {
+        if (e.startTime.isBefore(von)) von = e.startTime;
+        if (e.startTime.isAfter(bis)) bis = e.startTime;
       }
-      if (_paare[e.id] != bleibt) {
-        _paare[e.id] = bleibt;
-        await _sichern();
+      final da = await _lesenDrueben(eintrag.key, von, bis);
+      if (da.isEmpty) continue;
+
+      for (final e in liste) {
+        final treffer = da[_schluessel(e.title, e.startTime)];
+        if (treffer == null || treffer.length < 2) continue;
+        // Einer bleibt stehen: der aus der Tabelle, sonst der erste.
+        final bleibt = treffer.firstWhere(_drueben.contains,
+            orElse: () => treffer.first);
+        for (final id in treffer) {
+          if (id == bleibt) continue;
+          try {
+            await (loeschenHaken ?? _loeschen)(id);
+            zahl++;
+          } catch (_) {
+            // Steht er drueben nicht mehr, ist das Ziel erreicht.
+          }
+        }
+        if (_paare[e.id] != bleibt) {
+          _merken(e.id, bleibt, eintrag.key);
+          await _sichern();
+        }
       }
     }
     return zahl;
@@ -234,6 +297,7 @@ class GeraeteSchreiber {
         zahl++;
       }
       _paare.remove(appId);
+      _paareKalender.remove(appId);
     }
     await _sichern();
     return zahl;
@@ -252,8 +316,7 @@ class GeraeteSchreiber {
   /// anders ausdruecken, und ein ganztaegiger Termin faengt drueben auch
   /// mal eine Stunde frueher an.
   static Future<Map<String, List<String>>> _lesenDrueben(
-      DateTime von, DateTime bis) async {
-    final kalender = _ziel;
+      String? kalender, DateTime von, DateTime bis) async {
     if (kalender == null) return const {};
     try {
       final liste = await (lesenHaken ?? _vonDrueben)(kalender,
@@ -277,8 +340,10 @@ class GeraeteSchreiber {
   /// die App angelegt hat, durch seine eigene. Die gemerkte Kennung geht
   /// damit ins Leere, und jedes weitere Speichern legte eine neue Kopie an.
   /// Darum wird erst nachgesehen und nur angelegt, was wirklich fehlt.
-  static Future<String?> _findeDrueben(CalendarEvent event) async {
-    final da = await _lesenDrueben(event.startTime, event.startTime);
+  static Future<String?> _findeDrueben(
+      String kalender, CalendarEvent event) async {
+    final da =
+        await _lesenDrueben(kalender, event.startTime, event.startTime);
     final treffer = da[_schluessel(event.title, event.startTime)];
     if (treffer == null || treffer.isEmpty) return null;
     // Steht einer davon schon in der Tabelle, ist es der.
@@ -294,8 +359,24 @@ class GeraeteSchreiber {
   /// ist aergerlich, aber kein Grund, das Speichern scheitern zu lassen.
   /// Gibt zurueck, ob es geklappt hat.
   static Future<bool> schreiben(CalendarEvent event) async {
-    final kalender = _ziel;
-    if (kalender == null || !gehoertHinueber(event)) return false;
+    if (!gehoertHinueber(event)) return false;
+    final kalender = zielFuer(event.id);
+
+    // Dieser eine soll gar nicht (mehr) hinueber: steht er noch drueben,
+    // kommt er weg. Sonst bliebe eine Kopie stehen, die nicht mehr
+    // nachgefuehrt wird.
+    if (kalender == null) {
+      if (_paare.containsKey(event.id)) await loeschen(event.id);
+      return false;
+    }
+
+    // Er soll in einen anderen Kalender als bisher: erst dort weg, dann
+    // hier neu. Eine Kennung aus dem einen Kalender gilt im anderen nicht.
+    final bisher = _paareKalender[event.id];
+    if (_paare.containsKey(event.id) && bisher != null && bisher != kalender) {
+      await loeschen(event.id);
+    }
+
     final ende = event.endTime.isAfter(event.startTime)
         ? event.endTime
         : event.startTime.add(const Duration(minutes: 30));
@@ -313,11 +394,11 @@ class GeraeteSchreiber {
     }
 
     // 2. Nachsehen, ob er drueben unter anderer Kennung schon steht.
-    final gefunden = await _findeDrueben(event);
+    final gefunden = await _findeDrueben(kalender, event);
     if (gefunden != null && gefunden != alt) {
       try {
         await _aendern(gefunden, event, ende);
-        _paare[event.id] = gefunden;
+        _merken(event.id, gefunden, kalender);
         await _sichern();
         return true;
       } catch (_) {
@@ -328,12 +409,17 @@ class GeraeteSchreiber {
     // 3. Wirklich neu.
     try {
       final neu = await _anlegen(kalender, event, ende);
-      _paare[event.id] = neu;
+      _merken(event.id, neu, kalender);
       await _sichern();
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  static void _merken(String appId, String drueben, String kalender) {
+    _paare[appId] = drueben;
+    _paareKalender[appId] = kalender;
   }
 
   /// Nimmt einen Termin drueben wieder weg.
@@ -346,6 +432,7 @@ class GeraeteSchreiber {
       // Weg ist weg: steht er drueben nicht mehr, ist das Ziel erreicht.
     }
     _paare.remove(appId);
+    _paareKalender.remove(appId);
     await _sichern();
   }
 
@@ -355,7 +442,7 @@ class GeraeteSchreiber {
   /// Termine, die er schon hat, sollen nicht erst beim naechsten Bearbeiten
   /// drueben auftauchen.
   static Future<int> alleSchreiben(Iterable<CalendarEvent> events) async {
-    if (_ziel == null) return 0;
+    if (_ziel == null && _jeTermin.isEmpty) return 0;
     var zahl = 0;
     for (final e in events.where(gehoertHinueber)) {
       if (await schreiben(e)) zahl++;

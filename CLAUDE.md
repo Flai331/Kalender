@@ -524,6 +524,27 @@ Beginn auf die Minute** aus — und nur bei Terminen, die die App wirklich
 hinübergeschrieben hat. Angewandt in `week_screen._zeigeIcs` und beim
 Wecker (`_icsTermine`), sonst klingelt es zweimal.
 
+**Ein Ziel je Termin.** In den Einstellungen steht die Vorgabe, im
+Termin-Formular die Zeile *Im Handy-Kalender*: `Vorgabe (…)`, ein anderer
+Kalender, oder *Gar nicht*. Gespeichert in `geraete_ziel_je_termin`
+(Termin → Kalender, leer heißt „dieser nicht"); `zielFuer(appId)` ist die
+einzige Stelle, die entscheidet.
+
+- **Mehrere Kalender gleichzeitig gibt es weiterhin nicht**, und das ist
+  Absicht: denselben Termin in zwei Kalender zu schreiben hieße, ihn zweimal
+  zu haben. Es geht um **welcher**, nicht um **wie viele**
+- **Ein anderer Kalender heißt umziehen, nicht kopieren:** `schreiben`
+  löscht die Kopie im bisherigen und legt sie im neuen an — die Kennung aus
+  dem einen gilt im anderen nicht. Darum merkt sich
+  `geraete_geschriebene_kal`, **wo** eine Kopie liegt. Fehlt der Eintrag
+  (alter Stand), gilt der Kalender der Vorgabe
+- **Von *Gar nicht* wird eine vorhandene Kopie weggenommen**, sonst stünde
+  sie dort und würde nicht mehr nachgeführt
+- Das Formular setzt das Ziel **vor** dem Speichern: `saveEvent` schreibt
+  gleich hinüber, und zwar in den, der dort steht
+- Beim Löschen eines Termins räumt `LocalService.deleteEvent` die Wahl mit
+  weg, sonst bliebe zu jedem gelöschten Termin ein Eintrag stehen
+
 **Geschrieben wird in drei Schritten, nie blind angelegt** (`schreiben`):
 
 1. die gemerkte Kennung ändern,

@@ -10,6 +10,8 @@ import '../services/departure_reminder_service.dart';
 import '../services/local_service.dart';
 import '../services/place_reminder_service.dart';
 import '../services/place_service.dart';
+import '../services/geraete_kalender_service.dart';
+import '../services/geraete_schreiber.dart';
 import '../services/todo_freigabe_service.dart';
 import '../services/travel_service.dart';
 import '../models/travel_times.dart';
@@ -59,6 +61,11 @@ class _EventEditScreenState extends State<EventEditScreen> {
   /// kein To-do hineingeschoben bekommen.
   bool _todoRein = true;
 
+  /// Wohin dieser Termin im Handy-Kalender geht: `null` der Vorgabe folgen,
+  /// leer gar nicht, sonst die Kennung eines Kalenders.
+  String? _zielWahl;
+  List<Geraetekalender> _handyKalender = const [];
+
   /// Ortsgruppe des Termins, z. B. „Fitnessstudio". Null = keine.
   String? _placeGroup;
 
@@ -91,6 +98,10 @@ class _EventEditScreenState extends State<EventEditScreen> {
     _infoOnly = e?.infoOnly ?? false;
     // Nichts Eigenes gespeichert heisst: wie bisher, naemlich erlaubt.
     _todoRein = e == null ? true : (TodoFreigabe.fuerTermin(e.id) ?? true);
+    _zielWahl = e == null || GeraeteSchreiber.folgtVorgabe(e.id)
+        ? null
+        : (GeraeteSchreiber.zielFuer(e.id) ?? '');
+    unawaited(_ladeHandyKalender());
     _ladeGruppen();
   }
 
@@ -152,6 +163,83 @@ class _EventEditScreenState extends State<EventEditScreen> {
   /// nur so bleiben Stand, gestoppte Zeiten, Outlook-Kennung,
   /// Kalenderfarbe, Abo-Herkunft und die Serien-Notiz erhalten — alles
   /// Dinge, die im Formular gar nicht vorkommen.
+  /// Die beschreibbaren Kalender des Handys, fuer die Auswahl.
+  ///
+  /// Nur wenn ueberhaupt ins Handy geschrieben wird: sonst hat die App das
+  /// Leserecht vielleicht gar nicht, und die Zeile waere ohne Sinn.
+  Future<void> _ladeHandyKalender() async {
+    if (!GeraeteSchreiber.an && _zielWahl == null) return;
+    List<Geraetekalender> offen;
+    try {
+      offen = (await GeraeteKalenderService.kalender())
+          .where((k) => !k.nurLesen)
+          .toList();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _handyKalender = offen;
+      // Den Kalender gibt es nicht mehr: dann wieder der Vorgabe folgen,
+      // sonst stuende in der Auswahl ein Wert, den sie nicht kennt.
+      final wahl = _zielWahl;
+      if (wahl != null &&
+          wahl.isNotEmpty &&
+          !offen.any((k) => k.id == wahl)) {
+        _zielWahl = null;
+      }
+    });
+  }
+
+  /// Die Zeile „Im Handy-Kalender" — ein Ziel je Termin.
+  ///
+  /// Dasselbe in mehrere Kalender zu schreiben hiesse, es mehrfach zu
+  /// haben. Hier geht es darum, **welcher** es ist: Privates ins Private,
+  /// Arbeit ins Arbeitskonto.
+  Widget _handyZielZeile() {
+    if (_handyKalender.isEmpty) return const SizedBox.shrink();
+    final vorgabe = GeraeteSchreiber.zielName;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: ListTile(
+        tileColor: AppColors.card,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        leading: const Icon(Icons.drive_file_move_outline,
+            color: AppColors.primary, size: 22),
+        title: const Text('Im Handy-Kalender',
+            style: TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+        trailing: DropdownButton<String>(
+          value: _zielWahl ?? '*',
+          dropdownColor: AppColors.card,
+          underline: const SizedBox.shrink(),
+          items: [
+            DropdownMenuItem(
+              value: '*',
+              child: Text(
+                vorgabe == null ? 'Vorgabe' : 'Vorgabe ($vorgabe)',
+                style: const TextStyle(color: AppColors.textPrimary),
+              ),
+            ),
+            for (final k in _handyKalender)
+              DropdownMenuItem(
+                value: k.id,
+                child: Text(k.name,
+                    style: const TextStyle(color: AppColors.textPrimary)),
+              ),
+            const DropdownMenuItem(
+              value: '',
+              child: Text('Gar nicht',
+                  style: TextStyle(color: Colors.redAccent)),
+            ),
+          ],
+          onChanged: (wert) =>
+              setState(() => _zielWahl = wert == '*' ? null : wert),
+        ),
+      ),
+    );
+  }
+
   CalendarEvent _bauen() {
     final address =
         _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim();
@@ -239,6 +327,11 @@ class _EventEditScreenState extends State<EventEditScreen> {
     }
     setState(() => _saving = true);
     final event = _bauen();
+    // Erst das Ziel, dann speichern: das Speichern schreibt den Termin
+    // gleich in den Kalender des Handys — und zwar in den, der hier
+    // steht. Andersherum ginge er noch einmal in den alten.
+    await GeraeteSchreiber.setZielFuer(event.id, _zielWahl);
+    if (!mounted) return;
     // Speichert in die lokale Datenbank, aus der die Ansichten lesen.
     bool ok = false;
     try {
@@ -431,6 +524,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
                   borderRadius: BorderRadius.circular(10)),
             ),
           ],
+          _handyZielZeile(),
           const SizedBox(height: 8),
           SwitchListTile(
             value: _isFixed,

@@ -455,7 +455,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return 'Aus — die Termine bleiben nur in dieser App';
     }
     final name = GeraeteSchreiber.zielName ?? 'Kalender des Handys';
-    return 'In „$name". Änderungen dort kommen nicht zurueck.';
+    // „Vorgabe", seit am Termin ein anderer Kalender stehen kann.
+    return 'Vorgabe: „$name". Am Termin selbst lässt sich ein anderer '
+        'wählen. Änderungen dort kommen nicht zurück.';
   }
 
   /// Welchen Kalender man zum Schreiben nimmt.

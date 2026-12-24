@@ -382,4 +382,104 @@ void main() {
       expect(geloescht, isEmpty);
     });
   });
+
+  group('Ein Ziel je Termin', () {
+    setUp(() => GeraeteSchreiber.setZiel('kal-7', name: 'Privat'));
+
+    test('ohne eigene Wahl gilt die Vorgabe', () {
+      expect(GeraeteSchreiber.folgtVorgabe('e1'), isTrue);
+      expect(GeraeteSchreiber.zielFuer('e1'), 'kal-7');
+    });
+
+    test('ein eigener Kalender sticht die Vorgabe', () async {
+      await GeraeteSchreiber.setZielFuer('e1', 'kal-9');
+      expect(GeraeteSchreiber.zielFuer('e1'), 'kal-9');
+      expect(GeraeteSchreiber.folgtVorgabe('e1'), isFalse);
+      await GeraeteSchreiber.schreiben(termin());
+      expect(angelegt, [('kal-9', 'Zahnarzt')]);
+    });
+
+    test('„gar nicht" laesst diesen einen weg', () async {
+      await GeraeteSchreiber.setZielFuer('e1', '');
+      expect(GeraeteSchreiber.zielFuer('e1'), isNull);
+      expect(await GeraeteSchreiber.schreiben(termin()), isFalse);
+      expect(angelegt, isEmpty);
+    });
+
+    test('„gar nicht" nimmt eine schon vorhandene Kopie wieder weg',
+        () async {
+      await GeraeteSchreiber.schreiben(termin());
+      await GeraeteSchreiber.setZielFuer('e1', '');
+      expect(await GeraeteSchreiber.schreiben(termin()), isFalse);
+      expect(geloescht, ['dev-1']);
+      expect(GeraeteSchreiber.geraeteId('e1'), isNull);
+    });
+
+    test('ein anderer Kalender heisst umziehen, nicht kopieren', () async {
+      // Die Kennung aus dem einen Kalender gilt im anderen nicht: erst dort
+      // weg, dann hier neu. Sonst staende er in beiden.
+      await GeraeteSchreiber.schreiben(termin());
+      await GeraeteSchreiber.setZielFuer('e1', 'kal-9');
+      expect(await GeraeteSchreiber.schreiben(termin()), isTrue);
+      expect(geloescht, ['dev-1']);
+      expect(angelegt.last, ('kal-9', 'Zahnarzt'));
+      expect(GeraeteSchreiber.geraeteId('e1'), 'dev-2');
+    });
+
+    test('zurueck auf Vorgabe zieht ebenfalls um', () async {
+      await GeraeteSchreiber.setZielFuer('e1', 'kal-9');
+      await GeraeteSchreiber.schreiben(termin());
+      await GeraeteSchreiber.setZielFuer('e1', null);
+      await GeraeteSchreiber.schreiben(termin());
+      expect(geloescht, ['dev-1']);
+      expect(angelegt.last, ('kal-7', 'Zahnarzt'));
+    });
+
+    test('im selben Kalender wird nur geaendert', () async {
+      await GeraeteSchreiber.setZielFuer('e1', 'kal-9');
+      await GeraeteSchreiber.schreiben(termin());
+      await GeraeteSchreiber.schreiben(termin(titel: 'Zahnarzt, später'));
+      expect(geloescht, isEmpty);
+      expect(angelegt, hasLength(1));
+      expect(geaendert, ['dev-1']);
+    });
+
+    test('alle auf einmal gehen jeder in seinen Kalender', () async {
+      await GeraeteSchreiber.setZielFuer('b', 'kal-9');
+      await GeraeteSchreiber.setZielFuer('c', '');
+      final zahl = await GeraeteSchreiber.alleSchreiben(
+          [termin(id: 'a'), termin(id: 'b'), termin(id: 'c')]);
+      expect(zahl, 2);
+      expect(angelegt.map((e) => e.$1), ['kal-7', 'kal-9']);
+    });
+
+    test('die Wahl ueberlebt einen Neustart', () async {
+      await GeraeteSchreiber.setZielFuer('e1', 'kal-9');
+      GeraeteSchreiber.resetForTesting();
+      await GeraeteSchreiber.load();
+      expect(GeraeteSchreiber.zielFuer('e1'), 'kal-9');
+    });
+
+    test('auch ohne Vorgabe geht ein Termin mit eigener Wahl hinueber',
+        () async {
+      // Wer gar keine Vorgabe setzt, aber einen einzelnen Termin
+      // hinueberschreiben will, soll das koennen.
+      await GeraeteSchreiber.setZiel(null);
+      await GeraeteSchreiber.setZielFuer('e1', 'kal-9');
+      expect(await GeraeteSchreiber.schreiben(termin()), isTrue);
+      expect(angelegt, [('kal-9', 'Zahnarzt')]);
+    });
+
+    test('aufgeraeumt wird in jedem Kalender, in den etwas geht', () async {
+      await GeraeteSchreiber.setZielFuer('b', 'kal-9');
+      GeraeteSchreiber.lesenHaken = (kalender, __, ___) async => [
+            (id: '$kalender-1', titel: 'Zahnarzt', start: start),
+            (id: '$kalender-2', titel: 'Zahnarzt', start: start),
+          ];
+      final zahl = await GeraeteSchreiber.doppelteAufraeumen(
+          [termin(id: 'a'), termin(id: 'b')]);
+      expect(zahl, 2, reason: 'in beiden Kalendern je eine zu viel');
+      expect(geloescht, ['kal-7-2', 'kal-9-2']);
+    });
+  });
 }

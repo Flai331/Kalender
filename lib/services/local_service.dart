@@ -84,6 +84,9 @@ class LocalService {
           ..where((e) => e.id.equals(id)))
         .go();
     unawaited(GeraeteSchreiber.loeschen(id));
+    // Auch die Wahl, in welchen Kalender er geht: sonst bliebe zu jedem
+    // geloeschten Termin ein Eintrag stehen.
+    unawaited(GeraeteSchreiber.setZielFuer(id, null));
   }
 
   // ── Todos ────────────────────────────────────────────────────────────────
