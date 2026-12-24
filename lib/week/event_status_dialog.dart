@@ -23,52 +23,68 @@ class EventStatusDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.forCategory(event.category),
+    // Unten die Leiste des Handys aussparen: auf Geraeten mit
+    // Navigationsleiste lagen die unteren Knoepfe sonst dahinter und waren
+    // nur halb zu sehen.
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.forCategory(event.category),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        event.title,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    if (event.isFixed)
+                      const Icon(Icons.lock,
+                          size: 14, color: AppColors.fixedTag),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  event.title,
+                const SizedBox(height: 4),
+                Text(
+                  _timeLabel,
                   style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                      height: 1.6),
                 ),
-              ),
-              if (event.isFixed)
-                const Icon(Icons.lock, size: 14, color: AppColors.fixedTag),
-            ],
+                const SizedBox(height: 16),
+                const Divider(color: AppColors.divider),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _buildActions(context),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            _timeLabel,
-            style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.6),
-          ),
-          const SizedBox(height: 16),
-          const Divider(color: AppColors.divider),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _buildActions(context),
-          ),
-          const SizedBox(height: 8),
-        ],
+        ),
       ),
     );
   }

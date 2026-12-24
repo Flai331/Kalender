@@ -58,58 +58,63 @@ class _TodoBlattState extends State<TodoBlatt> {
     final hoehe = MediaQuery.of(context).size.height * 0.7;
     return SizedBox(
       height: hoehe,
-      child: Padding(
-        // Die Tastatur schiebt das Blatt sonst zu, sobald jemand tippt.
-        padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom),
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.textDisabled,
-                borderRadius: BorderRadius.circular(2),
+      // Unten die Leiste des Handys aussparen, sonst liegt der letzte
+      // Eintrag dahinter.
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          // Die Tastatur schiebt das Blatt sonst zu, sobald jemand tippt.
+          padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.textDisabled,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-              child: TextField(
-                autofocus: false,
-                style: const TextStyle(color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  isDense: true,
-                  prefixIcon: const Icon(Icons.search,
-                      size: 20, color: AppColors.textDisabled),
-                  hintText: '${widget.todos.length} offen \u2014 suchen',
-                  hintStyle: const TextStyle(
-                      color: AppColors.textDisabled, fontSize: 14),
-                  filled: true,
-                  fillColor: AppColors.card,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide.none,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                child: TextField(
+                  autofocus: false,
+                  style: const TextStyle(color: AppColors.textPrimary),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search,
+                        size: 20, color: AppColors.textDisabled),
+                    hintText: '${widget.todos.length} offen \u2014 suchen',
+                    hintStyle: const TextStyle(
+                        color: AppColors.textDisabled, fontSize: 14),
+                    filled: true,
+                    fillColor: AppColors.card,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  onChanged: (t) => setState(() => _suche = t),
+                ),
+              ),
+              if (liste.isEmpty)
+                const Expanded(
+                  child: Center(
+                    child: Text('Nichts gefunden',
+                        style: TextStyle(color: AppColors.textDisabled)),
+                  ),
+                )
+              else
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: liste.length,
+                    itemBuilder: (_, i) => _zeile(liste[i]),
                   ),
                 ),
-                onChanged: (t) => setState(() => _suche = t),
-              ),
-            ),
-            if (liste.isEmpty)
-              const Expanded(
-                child: Center(
-                  child: Text('Nichts gefunden',
-                      style: TextStyle(color: AppColors.textDisabled)),
-                ),
-              )
-            else
-              Expanded(
-                child: ListView.builder(
-                  itemCount: liste.length,
-                  itemBuilder: (_, i) => _zeile(liste[i]),
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

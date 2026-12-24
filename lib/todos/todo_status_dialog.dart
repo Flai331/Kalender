@@ -51,73 +51,91 @@ class _TodoStatusDialogState extends State<TodoStatusDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-          20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.forCategory(widget.todo.category),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  widget.todo.title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-              if (widget.todo.isFixed)
-                const Icon(Icons.lock, size: 14, color: AppColors.fixedTag),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _timeInfo(),
-            style: const TextStyle(
-                color: AppColors.textSecondary, fontSize: 13),
-          ),
-          if (_subTasks.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Divider(color: AppColors.divider),
-            ..._subTasks.map((s) => CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: s.isDone,
-                  activeColor: AppColors.primary,
-                  title: Text(
-                    s.title,
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 14,
-                      decoration: s.isDone ? TextDecoration.lineThrough : null,
+    // Unten die Leiste des Handys aussparen: auf Geraeten mit
+    // Navigationsleiste lagen die unteren Knoepfe sonst dahinter und waren
+    // nur halb zu sehen. SafeArea nimmt dafuer MediaQuery.padding, und das
+    // ist bei offener Tastatur null — doppelt gerechnet wird also nichts.
+    //
+    // Und scrollbar: mit vielen Teilschritten ist das Blatt sonst hoeher
+    // als der Bildschirm.
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+                20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.forCategory(widget.todo.category),
+                      ),
                     ),
-                  ),
-                  onChanged: (val) => _toggleSubTask(s.id, val ?? false),
-                )),
-          ],
-          const SizedBox(height: 16),
-          const Divider(color: AppColors.divider),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _buildActions(context),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.todo.title,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    if (widget.todo.isFixed)
+                      const Icon(Icons.lock,
+                          size: 14, color: AppColors.fixedTag),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _timeInfo(),
+                  style: const TextStyle(
+                      color: AppColors.textSecondary, fontSize: 13),
+                ),
+                if (_subTasks.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Divider(color: AppColors.divider),
+                  ..._subTasks.map((s) => CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: s.isDone,
+                        activeColor: AppColors.primary,
+                        title: Text(
+                          s.title,
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 14,
+                            decoration:
+                                s.isDone ? TextDecoration.lineThrough : null,
+                          ),
+                        ),
+                        onChanged: (val) => _toggleSubTask(s.id, val ?? false),
+                      )),
+                ],
+                const SizedBox(height: 16),
+                const Divider(color: AppColors.divider),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _buildActions(context),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-        ],
+        ),
       ),
     );
   }
