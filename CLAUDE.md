@@ -433,6 +433,14 @@ Drei Ebenen, die genauere gewinnt — dieselbe Kette wie bei den Fahrzeiten:
   Bei einer Serie steht die **Serie** vorgewählt — das ist fast immer
   gemeint. Wer dort etwas wählt, löscht damit auch einen älteren Wert am
   einzelnen Vorkommen, sonst sähe der Schalter aus, als täte er nichts
+- **Am eigenen Termin steht der Schalter im Formular**, nicht im Dialog:
+  ein eigener Termin wird beim Antippen bearbeitet, nicht angesehen
+  (`EventEditScreen`, Feld `_todoRein`). Vorgabe ist *erlaubt* — der
+  Kalender der App sagt ja, und das war schon immer so. Geschrieben wird
+  erst beim Speichern und nur, was davon abweicht (`setTermin(id, false)`,
+  sonst `null`): zu einem Termin, den es noch gar nicht gibt, braucht es
+  keine Schranke. Bei *Nur zur Info* verschwindet der Schalter, weil so ein
+  Termin ohnehin nichts verhindert
 - Der schnellere Weg ist die Meldung selbst: sie trägt den Knopf
   **„Erlauben"**, der genau diesen einen Termin freigibt und das Ablegen
   gleich zu Ende führt

@@ -10,6 +10,7 @@ import '../services/departure_reminder_service.dart';
 import '../services/local_service.dart';
 import '../services/place_reminder_service.dart';
 import '../services/place_service.dart';
+import '../services/todo_freigabe_service.dart';
 import '../services/travel_service.dart';
 import '../models/travel_times.dart';
 import '../models/vorlage.dart';
@@ -50,6 +51,14 @@ class _EventEditScreenState extends State<EventEditScreen> {
   /// Nur zur Kenntnis — der Dienstplan eines anderen Menschen.
   bool _infoOnly = false;
 
+  /// Duerfen To-dos in die Zeit dieses Termins hinein?
+  ///
+  /// Bei eigenen Terminen ist das bisher immer erlaubt gewesen: der
+  /// Kalender der App sagt ja, und nur importierte Kalender konnten
+  /// blockieren. Wer sich aber zwei Stunden Werkstatt eintraegt, will dort
+  /// kein To-do hineingeschoben bekommen.
+  bool _todoRein = true;
+
   /// Ortsgruppe des Termins, z. B. „Fitnessstudio". Null = keine.
   String? _placeGroup;
 
@@ -80,6 +89,8 @@ class _EventEditScreenState extends State<EventEditScreen> {
         : TravelService.calendarTimes(TravelService.ownCalendarId);
     _placeGroup = e?.placeGroup;
     _infoOnly = e?.infoOnly ?? false;
+    // Nichts Eigenes gespeichert heisst: wie bisher, naemlich erlaubt.
+    _todoRein = e == null ? true : (TodoFreigabe.fuerTermin(e.id) ?? true);
     _ladeGruppen();
   }
 
@@ -241,6 +252,11 @@ class _EventEditScreenState extends State<EventEditScreen> {
     }
     // Die Meldung vor dem Termin haengt an Zeit und Gruppe — beides kann
     // sich gerade geaendert haben.
+    // Nur was vom Ueblichen abweicht, wird gemerkt: sonst stuende zu jedem
+    // Termin ein Eintrag in der Tabelle, der nichts aussagt. Und erst nach
+    // dem Speichern: zu einem Termin, den es nicht gibt, braucht es auch
+    // keine Schranke.
+    if (ok) await TodoFreigabe.setTermin(event.id, _todoRein ? null : false);
     if (ok) await PlaceReminderService.scheduleAll();
     // Und die Erinnerung ans Losfahren: Beginn und Anfahrt koennen beide
     // gerade andere geworden sein.
@@ -395,6 +411,26 @@ class _EventEditScreenState extends State<EventEditScreen> {
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10)),
           ),
+          // Ein Termin nur zur Kenntnis verhindert ohnehin nichts.
+          if (!_infoOnly) ...[
+            const SizedBox(height: 8),
+            SwitchListTile(
+              value: _todoRein,
+              onChanged: (v) => setState(() => _todoRein = v),
+              title: const Text('To-dos dürfen hier hinein',
+                  style:
+                      TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+              subtitle: const Text(
+                  'Aus heisst: die Zeit ist belegt, ein To-do lässt sich '
+                  'hier nicht ablegen',
+                  style:
+                      TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+              activeThumbColor: AppColors.primary,
+              tileColor: AppColors.card,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+          ],
           const SizedBox(height: 8),
           SwitchListTile(
             value: _isFixed,
