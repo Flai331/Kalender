@@ -558,6 +558,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
         sekunden: 5);
   }
 
+  /// Raeumt Kopien desselben Termins im Zielkalender weg.
+  ///
+  /// Noetig geworden durch den Fehler, bei dem jedes Speichern eine neue
+  /// Kopie anlegte, weil der Server die Zeile der App ersetzt hatte. Die
+  /// Kennungen der alten Kopien kennt niemand mehr — nur ihr Titel und
+  /// ihr Beginn verraten sie.
+  Future<void> _doppelteAufraeumen() async {
+    final ja = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Doppelte wegräumen?',
+            style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
+        content: Text(
+          'Steht ein eigener Termin mehrfach in „'
+          '${GeraeteSchreiber.zielName ?? 'dem Kalender'}", bleibt einer '
+          'stehen und die übrigen werden gelöscht — bei einem '
+          'Konto-Kalender damit auch auf dem Server. Fremde Termine bleiben '
+          'unberührt.',
+          style:
+              const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Abbrechen',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Aufräumen',
+                style: TextStyle(color: Colors.orangeAccent)),
+          ),
+        ],
+      ),
+    );
+    if (ja != true || !mounted) return;
+    _melden('Wird durchgesehen …');
+    final zahl = await GeraeteSchreiber.doppelteAufraeumen(
+        await LocalService.getAllEvents());
+    if (!mounted) return;
+    _melden(
+        zahl == 0
+            ? 'Nichts Doppeltes gefunden.'
+            : '$zahl überzählige Kopien entfernt.',
+        sekunden: 5);
+  }
+
   /// Fragt, ob die Kopien im bisherigen Kalender weg sollen.
   ///
   /// Loeschen heisst hier: wirklich aus dem Kalender des Handys, und bei
@@ -1723,6 +1771,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 actionColor: AppColors.primary,
                 onAction: _zielWaehlen,
               ),
+              if (GeraeteSchreiber.an)
+                _ActionTile(
+                  icon: Icons.cleaning_services_outlined,
+                  iconColor: Colors.orangeAccent,
+                  title: 'Doppelte dort aufräumen',
+                  subtitle: 'Sucht Kopien desselben Termins im Zielkalender '
+                      'und nimmt die überzähligen weg',
+                  actionLabel: 'Suchen',
+                  actionColor: Colors.orangeAccent,
+                  onAction: _doppelteAufraeumen,
+                ),
             ],
           ),
           const SizedBox(height: 16),

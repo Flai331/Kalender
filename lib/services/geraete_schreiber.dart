@@ -24,6 +24,9 @@ import '../models/calendar_event.dart';
 /// beim Lesen desselben Kalenders muss die App ihre eigenen Termine
 /// wiedererkennen \u2014 sonst stuende jeder zweimal da, einmal als eigener
 /// und einmal als importierter.
+/// Was von einem Termin drueben zaehlt, um ihn wiederzufinden.
+typedef Drueben = ({String id, String titel, DateTime start});
+
 class GeraeteSchreiber {
   static const String zielKey = 'geraete_ziel_kalender';
   static const String zielNameKey = 'geraete_ziel_name';
@@ -65,6 +68,7 @@ class GeraeteSchreiber {
     anlegenHaken = null;
     aendernHaken = null;
     loeschenHaken = null;
+    lesenHaken = null;
   }
 
   static Map<String, String> _lesen(String? roh) {
@@ -167,6 +171,50 @@ class GeraeteSchreiber {
         .toList();
   }
 
+  /// Sucht im Zielkalender nach Kopien desselben Termins und nimmt die
+  /// ueberzaehligen weg. Gibt zurueck, wie viele es waren.
+  ///
+  /// Fuers Aufraeumen nach dem Fehler, bei dem jedes Speichern eine neue
+  /// Kopie anlegte: die Kennungen der alten Kopien kennt niemand mehr, nur
+  /// ihr Titel und ihr Beginn verraten sie.
+  static Future<int> doppelteAufraeumen(Iterable<CalendarEvent> eigene) async {
+    if (_ziel == null) return 0;
+    final meine = eigene.where(gehoertHinueber).toList();
+    if (meine.isEmpty) return 0;
+
+    var von = meine.first.startTime;
+    var bis = meine.first.startTime;
+    for (final e in meine) {
+      if (e.startTime.isBefore(von)) von = e.startTime;
+      if (e.startTime.isAfter(bis)) bis = e.startTime;
+    }
+    final da = await _lesenDrueben(von, bis);
+    if (da.isEmpty) return 0;
+
+    var zahl = 0;
+    for (final e in meine) {
+      final treffer = da[_schluessel(e.title, e.startTime)];
+      if (treffer == null || treffer.length < 2) continue;
+      // Einer bleibt stehen: der aus der Tabelle, sonst der erste.
+      final bleibt = treffer.firstWhere(_drueben.contains,
+          orElse: () => treffer.first);
+      for (final id in treffer) {
+        if (id == bleibt) continue;
+        try {
+          await (loeschenHaken ?? _loeschen)(id);
+          zahl++;
+        } catch (_) {
+          // Steht er drueben nicht mehr, ist das Ziel erreicht.
+        }
+      }
+      if (_paare[e.id] != bleibt) {
+        _paare[e.id] = bleibt;
+        await _sichern();
+      }
+    }
+    return zahl;
+  }
+
   /// Nimmt alles wieder weg, was die App drueben angelegt hat.
   ///
   /// Fuer den Moment, in dem der Mensch das Schreiben abschaltet oder den
@@ -197,6 +245,49 @@ class GeraeteSchreiber {
   /// zu kopieren hiesse, ihn zweimal zu haben.
   static bool gehoertHinueber(CalendarEvent e) => e.source == 'app';
 
+  /// Was im Zielkalender rund um [start] schon steht: Schluessel →
+  /// Kennungen.
+  ///
+  /// Mit einem Tag Luft nach beiden Seiten: der Server kann die Zeitzone
+  /// anders ausdruecken, und ein ganztaegiger Termin faengt drueben auch
+  /// mal eine Stunde frueher an.
+  static Future<Map<String, List<String>>> _lesenDrueben(
+      DateTime von, DateTime bis) async {
+    final kalender = _ziel;
+    if (kalender == null) return const {};
+    try {
+      final liste = await (lesenHaken ?? _vonDrueben)(kalender,
+          von.subtract(const Duration(days: 1)),
+          bis.add(const Duration(days: 1)));
+      final out = <String, List<String>>{};
+      for (final e in liste) {
+        out.putIfAbsent(_schluessel(e.titel, e.start), () => []).add(e.id);
+      }
+      return out;
+    } catch (_) {
+      // Ohne Leserecht bleibt es beim Anlegen — schlimmstenfalls eine
+      // Kopie zu viel, aber kein Absturz.
+      return const {};
+    }
+  }
+
+  /// Steht dieser Termin drueben vielleicht schon?
+  ///
+  /// Der Fall, der die Doppelten machte: Exchange ersetzt die Zeile, die
+  /// die App angelegt hat, durch seine eigene. Die gemerkte Kennung geht
+  /// damit ins Leere, und jedes weitere Speichern legte eine neue Kopie an.
+  /// Darum wird erst nachgesehen und nur angelegt, was wirklich fehlt.
+  static Future<String?> _findeDrueben(CalendarEvent event) async {
+    final da = await _lesenDrueben(event.startTime, event.startTime);
+    final treffer = da[_schluessel(event.title, event.startTime)];
+    if (treffer == null || treffer.isEmpty) return null;
+    // Steht einer davon schon in der Tabelle, ist es der.
+    for (final id in treffer) {
+      if (_drueben.contains(id)) return id;
+    }
+    return treffer.first;
+  }
+
   /// Schreibt [event] in den Zielkalender \u2014 oder aendert ihn dort.
   ///
   /// Wirft nie: ein Termin, der nicht hinuebergeschrieben werden konnte,
@@ -208,28 +299,40 @@ class GeraeteSchreiber {
     final ende = event.endTime.isAfter(event.startTime)
         ? event.endTime
         : event.startTime.add(const Duration(minutes: 30));
+
+    // 1. Die gemerkte Kennung.
     final alt = _paare[event.id];
-    try {
-      if (alt != null) {
+    if (alt != null) {
+      try {
         await _aendern(alt, event, ende);
         return true;
+      } catch (_) {
+        // Sie geht ins Leere: von Hand geloescht, oder der Server hat die
+        // Zeile ersetzt. Weiter mit Schritt 2.
       }
+    }
+
+    // 2. Nachsehen, ob er drueben unter anderer Kennung schon steht.
+    final gefunden = await _findeDrueben(event);
+    if (gefunden != null && gefunden != alt) {
+      try {
+        await _aendern(gefunden, event, ende);
+        _paare[event.id] = gefunden;
+        await _sichern();
+        return true;
+      } catch (_) {
+        // Dann eben anlegen.
+      }
+    }
+
+    // 3. Wirklich neu.
+    try {
       final neu = await _anlegen(kalender, event, ende);
       _paare[event.id] = neu;
       await _sichern();
       return true;
     } catch (_) {
-      // Stand er drueben nicht mehr (von Hand geloescht), hilft ein
-      // zweiter Versuch: dann wird er neu angelegt.
-      if (alt == null) return false;
-      try {
-        final neu = await _anlegen(kalender, event, ende);
-        _paare[event.id] = neu;
-        await _sichern();
-        return true;
-      } catch (_) {
-        return false;
-      }
+      return false;
     }
   }
 
@@ -270,6 +373,9 @@ class GeraeteSchreiber {
       String drueben, CalendarEvent event, DateTime ende)? aendernHaken;
   @visibleForTesting
   static Future<void> Function(String drueben)? loeschenHaken;
+  @visibleForTesting
+  static Future<List<Drueben>> Function(
+      String kalender, DateTime von, DateTime bis)? lesenHaken;
 
   static Future<String> _anlegen(
       String kalender, CalendarEvent event, DateTime ende) {
@@ -307,4 +413,12 @@ class GeraeteSchreiber {
 
   static Future<void> _loeschen(String drueben) =>
       dc.DeviceCalendar.instance.deleteEvent(instanceId: drueben);
+
+  static Future<List<Drueben>> _vonDrueben(
+          String kalender, DateTime von, DateTime bis) async =>
+      (await dc.DeviceCalendar.instance
+              .listEvents(von, bis, calendarIds: [kalender]))
+          .where((e) => e.status != dc.EventStatus.canceled)
+          .map((e) => (id: e.eventId, titel: e.title, start: e.startDate))
+          .toList();
 }

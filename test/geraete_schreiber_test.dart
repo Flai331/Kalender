@@ -282,4 +282,104 @@ void main() {
       expect(geaendert, isEmpty);
     });
   });
+
+  group('Erst nachsehen, dann anlegen', () {
+    // Der Fehler, der die Doppelten machte: Exchange ersetzt die Zeile, die
+    // die App angelegt hat, durch seine eigene. Die gemerkte Kennung geht
+    // ins Leere, und jedes Speichern legte eine Kopie mehr an.
+    setUp(() => GeraeteSchreiber.setZiel('kal-7', name: 'Privat'));
+
+    test('steht er drueben schon, wird er geaendert statt angelegt',
+        () async {
+      GeraeteSchreiber.lesenHaken = (_, __, ___) async =>
+          [(id: 'server-1', titel: 'Zahnarzt', start: start)];
+      expect(await GeraeteSchreiber.schreiben(termin()), isTrue);
+      expect(angelegt, isEmpty);
+      expect(geaendert, ['server-1']);
+      expect(GeraeteSchreiber.geraeteId('e1'), 'server-1');
+    });
+
+    test('der Server hat die Zeile ersetzt: keine zweite Kopie', () async {
+      await GeraeteSchreiber.schreiben(termin());
+      // Ab jetzt gibt es die alte Kennung nicht mehr, dafuer eine neue.
+      GeraeteSchreiber.aendernHaken = (drueben, __, ___) async {
+        if (drueben == 'dev-1') throw Exception('gibt es nicht mehr');
+        geaendert.add(drueben);
+      };
+      GeraeteSchreiber.lesenHaken = (_, __, ___) async =>
+          [(id: 'server-1', titel: 'Zahnarzt', start: start)];
+
+      expect(await GeraeteSchreiber.schreiben(termin()), isTrue);
+      expect(angelegt, hasLength(1), reason: 'keine neue Kopie');
+      expect(geaendert, ['server-1']);
+      expect(GeraeteSchreiber.geraeteId('e1'), 'server-1');
+    });
+
+    test('steht dort nur etwas anderes, wird angelegt', () async {
+      GeraeteSchreiber.lesenHaken = (_, __, ___) async =>
+          [(id: 'fremd', titel: 'Spätdienst', start: start)];
+      await GeraeteSchreiber.schreiben(termin());
+      expect(angelegt, hasLength(1));
+    });
+
+    test('ohne Leserecht wird einfach angelegt', () async {
+      GeraeteSchreiber.lesenHaken =
+          (_, __, ___) async => throw Exception('kein Recht');
+      expect(await GeraeteSchreiber.schreiben(termin()), isTrue);
+      expect(angelegt, hasLength(1));
+    });
+  });
+
+  group('Doppelte wegraeumen', () {
+    setUp(() => GeraeteSchreiber.setZiel('kal-7', name: 'Privat'));
+
+    test('von drei Kopien bleibt eine stehen', () async {
+      await GeraeteSchreiber.schreiben(termin());
+      GeraeteSchreiber.lesenHaken = (_, __, ___) async => [
+            (id: 'alt-1', titel: 'Zahnarzt', start: start),
+            (id: 'dev-1', titel: 'Zahnarzt', start: start),
+            (id: 'alt-2', titel: 'Zahnarzt', start: start),
+          ];
+      expect(await GeraeteSchreiber.doppelteAufraeumen([termin()]), 2);
+      // Die aus der Tabelle bleibt: so bleibt das Aendern moeglich.
+      expect(geloescht, ['alt-1', 'alt-2']);
+      expect(GeraeteSchreiber.geraeteId('e1'), 'dev-1');
+    });
+
+    test('steht keine in der Tabelle, bleibt die erste', () async {
+      GeraeteSchreiber.lesenHaken = (_, __, ___) async => [
+            (id: 'alt-1', titel: 'Zahnarzt', start: start),
+            (id: 'alt-2', titel: 'Zahnarzt', start: start),
+          ];
+      expect(await GeraeteSchreiber.doppelteAufraeumen([termin()]), 1);
+      expect(geloescht, ['alt-2']);
+      expect(GeraeteSchreiber.geraeteId('e1'), 'alt-1');
+    });
+
+    test('was nur einmal dasteht, bleibt', () async {
+      GeraeteSchreiber.lesenHaken = (_, __, ___) async =>
+          [(id: 'dev-1', titel: 'Zahnarzt', start: start)];
+      expect(await GeraeteSchreiber.doppelteAufraeumen([termin()]), 0);
+      expect(geloescht, isEmpty);
+    });
+
+    test('fremde Termine bleiben unberuehrt', () async {
+      GeraeteSchreiber.lesenHaken = (_, __, ___) async => [
+            (id: 'fremd-1', titel: 'Spätdienst', start: start),
+            (id: 'fremd-2', titel: 'Spätdienst', start: start),
+          ];
+      expect(await GeraeteSchreiber.doppelteAufraeumen([termin()]), 0);
+      expect(geloescht, isEmpty);
+    });
+
+    test('ohne Ziel wird nichts angefasst', () async {
+      await GeraeteSchreiber.setZiel(null);
+      GeraeteSchreiber.lesenHaken = (_, __, ___) async => [
+            (id: 'a', titel: 'Zahnarzt', start: start),
+            (id: 'b', titel: 'Zahnarzt', start: start),
+          ];
+      expect(await GeraeteSchreiber.doppelteAufraeumen([termin()]), 0);
+      expect(geloescht, isEmpty);
+    });
+  });
 }

@@ -516,6 +516,26 @@ Beginn auf die Minute** aus — und nur bei Terminen, die die App wirklich
 hinübergeschrieben hat. Angewandt in `week_screen._zeigeIcs` und beim
 Wecker (`_icsTermine`), sonst klingelt es zweimal.
 
+**Geschrieben wird in drei Schritten, nie blind angelegt** (`schreiben`):
+
+1. die gemerkte Kennung ändern,
+2. schlägt das fehl: im Zielkalender nachsehen, ob der Termin dort unter
+   **anderer** Kennung schon steht (Titel + Beginn) — dann die ändern und die
+   neue Kennung merken,
+3. erst dann wirklich anlegen.
+
+Schritt 2 ist der Kern. Exchange ersetzt die Zeile, die `createEvent`
+angelegt hat, durch seine eigene; die gemerkte Kennung geht ins Leere, und
+der alte Rückfall legte bei **jedem** Speichern eine Kopie mehr an — in der
+App *und* in Outlook. Ohne Leserecht fällt Schritt 2 aus und es wird
+angelegt: schlimmstenfalls eine Kopie zu viel, aber kein Absturz.
+
+**Aufräumen von Hand:** `doppelteAufraeumen()` sucht im Zielkalender nach
+Kopien desselben Termins (Titel + Beginn) und löscht die überzähligen; eine
+bleibt stehen, bevorzugt die aus der Tabelle. In den Einstellungen als
+*Doppelte dort aufräumen*. Fremde Termine bleiben unberührt — verglichen wird
+nur gegen die **eigenen** Termine der App.
+
 **Beim Abschalten und beim Wechsel wird gefragt, ob die Kopien weg sollen**
 (`alleLoeschen`). Sonst bleiben sie für immer im alten Kalender stehen,
 veralten still und tauchen irgendwann als fremde Termine wieder auf. Beim
