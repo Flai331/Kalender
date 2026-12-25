@@ -593,7 +593,8 @@ darum, was `GeraeteSchreiber.istEigen` kennt.
 ## Die Kalender des Handys (`services/geraete_kalender_service.dart`)
 
 Was im Google-, Samsung- oder SIM-Kalender des Handys steht, liest die App
-seit 12/2026 mit. **Nur lesen** — sie schreibt nichts zurück.
+seit 12/2026 mit — und ändert es dort seit 12/2026 auch (siehe
+*Ändern, wo der Termin liegt*).
 
 So ein Kalender ist für den Rest der App eine `IcsSource` wie jedes Abo,
 nur mit `device:<kalenderId>` als Adresse statt `https://…`. Das ist der
@@ -636,9 +637,64 @@ Code auch für ihn.
   `kalenderHaken`, `rechtHolenHaken`, `rechtStandHaken`, dazu
   `haekenZurueck()` im `setUp`). Unter dem Plugin liegt ein echtes Android,
   im Test gibt es keins
-- Schreiben ist **ausdrücklich nicht gebaut**: zwei Richtungen, Konflikte
-  und die Frage, in welchen Kalender überhaupt. Das wäre ein eigener
-  Schritt
+- Geschrieben wird **nur, was der Mensch im Formular ändert** — kein
+  Abgleich, keine zweite Richtung im Hintergrund. Die Frage „welche von
+  zwei Fassungen gilt" stellt sich damit nicht
+
+## Ändern, wo der Termin liegt (`GeraeteSchreiber.druebenAendern`)
+
+Ein Termin aus dem Kalenderspeicher des Handys lässt sich in der App
+öffnen, ändern und löschen — **in seinem eigenen Kalender**, ohne Kopie und
+ohne Zielwahl. Tipp auf den Termin → *Ändern*.
+
+Das ist der andere Weg als `schreiben()`: dort geht ein **eigener** Termin
+der App in einen **gewählten** Kalender hinüber (Paartabelle, Ziel je
+Termin, drei Schritte gegen Doppelte). Hier bleibt ein **fremder** Termin,
+wo er ist.
+
+| | `schreiben` | `druebenAendern` |
+|---|---|---|
+| Wessen Termin | der App (`source: 'app'`) | des Handys (`dev_…`) |
+| Wohin | in den gewählten Kalender | in seinen eigenen |
+| Kennung | gemerkt in `geraete_paare` | steckt im Termin: `dev_<instanceId>` |
+| Doppelte möglich | ja, darum die drei Schritte | nein, es gibt nur einen |
+
+- **Die Kennung steckt in der Kennung.** `dev_<instanceId>`, und genau die
+  will `updateEvent`/`deleteEvent` haben. `instanzAus()` schneidet sie
+  heraus, `istGeraeteTermin()` unterscheidet Handy-Kalender vom Abo aus dem
+  Netz (in ein webcal schreibt niemand zurück)
+- **Eine Wiederholung erkennt man am `@`:** das Plugin hängt an die Kennung
+  der Serie den Zeitpunkt (`eventId@timestamp`). Geändert wird dann nur
+  dieser eine Termin — das Plugin löst ihn dafür aus der Serie heraus. Das
+  steht so im Formular, sonst wäre es eine böse Überraschung
+- **Die Kennung einer Wiederholung ist unbeständig** (Plugin-Doku: „becomes
+  invalid when the occurrence's start date changes"). Darum liest die Woche
+  nach einer Änderung neu (`pufferVeralten()` + `_loadIcsEvents()`), und
+  darum hängen Dinge wie *Ausblenden* oder *To-dos dürfen hinein* an einer
+  Kennung, die ein Verschieben überleben muss — tut sie nicht
+- **Das Formular zeigt im `drueben: true`-Modus nur, was drüben wirklich
+  steht:** Titel, Zeit, Ort, Beschreibung. Kategorie, Wiederholung,
+  Vorlage, An-/Abfahrt und die Zielwahl sind Dinge der App und bleiben weg
+  (`_nurApp()`). An- und Abfahrt eines fremden Termins liegen ohnehin im
+  `TravelService`, nicht am Termin — dafür gibt es den Knopf im
+  Tipp-Dialog
+- **Ein nur lesbarer Kalender sperrt das Speichern** und sagt es oben, statt
+  den Menschen ins Leere tippen zu lassen
+- *Übernehmen* gibt es weiterhin: wer den Termin wirklich der App geben
+  will (eigene Kategorie, Wiederholung, Vorlage), bekommt die Kopie. Es ist
+  nur nicht mehr der einzige Weg — und war als einziger Weg die Quelle der
+  doppelten Termine
+- *Ausblenden* ≠ *Löschen*: das eine versteckt ihn hier, das andere nimmt
+  ihn drüben weg. Der Unterschied steht in beiden Texten
+
+**Ohne Vorgabe geht es auch.** Die Zeile *Im Handy-Kalender* im Formular
+steht jetzt immer, wenn es beschreibbare Kalender gibt — nicht erst, wenn
+in den Einstellungen eine Vorgabe eingestellt ist. Sie heißt dann *Keiner
+(keine Vorgabe)*. Eine Vorgabe ist eine Bequemlichkeit, keine Bedingung.
+
+Tests: `test/drueben_aendern_test.dart` (Kennungen, Ändern, Löschen, das
+Formular mit beschreibbarem und nur lesbarem Kalender),
+`test/termin_blockiert_test.dart` (die Wahl ohne Vorgabe).
 
 ## Listen und Ordner für To-dos (`models/todo_liste.dart`, `services/listen_service.dart`, `todos/listen_schublade.dart`)
 

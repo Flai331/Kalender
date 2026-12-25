@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../app_colors.dart';
+import '../services/ics_service.dart';
 import '../services/category_service.dart';
 import '../widgets/category_picker.dart';
 import '../models/calendar_event.dart';
@@ -32,7 +33,15 @@ class EventEditScreen extends StatefulWidget {
   /// Wochenansicht. Ohne das faengt er zur naechsten halben Stunde an.
   final DateTime? start;
 
-  const EventEditScreen({super.key, this.event, this.start});
+  /// Den Termin dort aendern, wo er liegt: im Kalender des Handys.
+  ///
+  /// Ohne das wird ein importierter Termin beim Bearbeiten in die App
+  /// uebernommen — eine Kopie, waehrend das Original drueben stehen
+  /// bleibt. Genau daher kamen die doppelten Termine.
+  final bool drueben;
+
+  const EventEditScreen(
+      {super.key, this.event, this.start, this.drueben = false});
 
   @override
   State<EventEditScreen> createState() => _EventEditScreenState();
@@ -106,6 +115,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
         ? null
         : (GeraeteSchreiber.zielFuer(e.id) ?? '');
     unawaited(_ladeHandyKalender());
+    if (widget.drueben) unawaited(_ladeDrueben());
     _ladeGruppen();
   }
 
@@ -171,8 +181,42 @@ class _EventEditScreenState extends State<EventEditScreen> {
   ///
   /// Nur wenn ueberhaupt ins Handy geschrieben wird: sonst hat die App das
   /// Leserecht vielleicht gar nicht, und die Zeile waere ohne Sinn.
+  /// Im Aendern-an-Ort-und-Stelle-Modus: der Kalender, in dem er liegt.
+  String? _druebenName;
+
+  /// Null heisst: noch nicht nachgesehen.
+  bool? _druebenSchreibbar;
+
+  /// Sucht den Kalender heraus, in dem dieser Termin liegt — fuer den
+  /// Namen oben und fuer die Frage, ob er sich ueberhaupt aendern laesst.
+  Future<void> _ladeDrueben() async {
+    final quelle = widget.event?.icsSourceId;
+    if (quelle == null) return;
+    String? kalenderId;
+    try {
+      final quellen = await IcsService.getSources();
+      final passend = quellen.where((q) => q.id == quelle);
+      if (passend.isNotEmpty) {
+        kalenderId = GeraeteKalenderService.kalenderIdAus(passend.first.url);
+      }
+    } catch (_) {
+      return;
+    }
+    if (kalenderId == null) return;
+    final alle = await GeraeteKalenderService.kalender();
+    final treffer = alle.where((k) => k.id == kalenderId);
+    if (!mounted || treffer.isEmpty) return;
+    setState(() {
+      _druebenName = treffer.first.name;
+      _druebenSchreibbar = !treffer.first.nurLesen;
+    });
+  }
+
   Future<void> _ladeHandyKalender() async {
-    if (!GeraeteSchreiber.an && _zielWahl == null) return;
+    // Auch ohne eingestellte Vorgabe: wer hier einen Kalender waehlt, hat
+    // damit einen gewaehlt. Eine Vorgabe ist eine Bequemlichkeit, keine
+    // Bedingung.
+    if (widget.drueben) return;
     List<Geraetekalender> offen;
     try {
       offen = (await GeraeteKalenderService.kalender())
@@ -221,7 +265,9 @@ class _EventEditScreenState extends State<EventEditScreen> {
             DropdownMenuItem(
               value: '*',
               child: Text(
-                vorgabe == null ? 'Vorgabe' : 'Vorgabe ($vorgabe)',
+                vorgabe == null
+                    ? 'Keiner (keine Vorgabe)'
+                    : 'Vorgabe ($vorgabe)',
                 style: const TextStyle(color: AppColors.textPrimary),
               ),
             ),
@@ -323,10 +369,48 @@ class _EventEditScreenState extends State<EventEditScreen> {
     });
   }
 
+  /// Der Termin, wie er drueben stehen soll — mit seiner Herkunft.
+  ///
+  /// Nicht [_bauen]: das macht aus allem einen Termin der App
+  /// (`source: 'app'`), und genau das soll hier nicht passieren.
+  CalendarEvent _bauenDrueben() {
+    final adresse = _addressCtrl.text.trim();
+    return widget.event!.copyWith(
+      title: _titleCtrl.text.trim(),
+      description: _descCtrl.text.trim(),
+      startTime: _startTime,
+      endTime: _endTime,
+      address: adresse.isEmpty ? null : adresse,
+    );
+  }
+
+  /// Speichern im Kalender des Handys, an Ort und Stelle.
+  Future<void> _speichernDrueben() async {
+    setState(() => _saving = true);
+    final ok = await GeraeteSchreiber.druebenAendern(_bauenDrueben());
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (!ok) {
+      showInfoSnack(
+          context,
+          'Das hat der Kalender nicht angenommen. Vielleicht ist er nur '
+          'zum Lesen — dann hilft nur „In die App übernehmen“.');
+      return;
+    }
+    // Wahr heisst: die Wochenansicht muss den Kalender neu lesen. Die
+    // Kennung einer Wiederholung gilt nach einer Verschiebung nicht mehr,
+    // der alte Stand waere also falsch.
+    Navigator.pop(context, true);
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     if (_titleCtrl.text.trim().isEmpty) {
       showInfoSnack(context, 'Bitte einen Titel eingeben.');
+      return;
+    }
+    if (widget.drueben) {
+      await _speichernDrueben();
       return;
     }
     setState(() => _saving = true);
@@ -391,19 +475,225 @@ class _EventEditScreenState extends State<EventEditScreen> {
     );
   }
 
+  /// Nimmt den Termin aus dem Kalender des Handys — richtig, nicht nur
+  /// aus dieser Ansicht.
+  ///
+  /// „Ausblenden" im Tipp-Dialog macht etwas anderes: es versteckt ihn
+  /// hier und laesst ihn drueben stehen. Beides hat seinen Platz, und der
+  /// Unterschied muss im Text stehen.
+  Future<void> _druebenLoeschen() async {
+    final serie = GeraeteKalenderService.istWiederholung(widget.event!.id);
+    final wo = _druebenName == null ? 'dem Kalender' : '„$_druebenName“';
+    final ja = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Im Kalender löschen?',
+            style: TextStyle(color: AppColors.textPrimary)),
+        content: Text(
+          serie
+              ? 'Dieser eine Termin wird aus $wo entfernt. Die übrigen '
+                  'der Serie bleiben stehen. Auf allen Geräten, die '
+                  'diesen Kalender haben.'
+              : 'Der Termin wird aus $wo entfernt — auf allen Geräten, '
+                  'die diesen Kalender haben. Nur hier ausblenden geht im '
+                  'Tipp-Dialog mit „Ausblenden".',
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Behalten',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Löschen',
+                style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    if (ja != true || !mounted) return;
+    setState(() => _saving = true);
+    final ok = await GeraeteSchreiber.druebenEntfernen(widget.event!.id);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (!ok) {
+      showInfoSnack(context,
+          'Das hat der Kalender nicht angenommen. Vielleicht ist er nur '
+          'zum Lesen.');
+      return;
+    }
+    Navigator.pop(context, true);
+  }
+
+  /// Die Zeile ueber dem Formular: wo der Termin liegt, und was das
+  /// Aendern hier bedeutet.
+  Widget _druebenHinweis() {
+    final serie = GeraeteKalenderService.istWiederholung(widget.event!.id);
+    final nurLesen = _druebenSchreibbar == false;
+    final wo = _druebenName == null
+        ? 'Dieser Termin liegt im Kalender des Handys.'
+        : 'Dieser Termin liegt im Kalender „$_druebenName“.';
+    final text = nurLesen
+        ? 'Der Kalender „${_druebenName ?? ''}“ lässt sich nur lesen. '
+            'Änderungen kommen dort nicht an — dafür gibt es '
+            '„In die App übernehmen“.'
+        : serie
+            ? '$wo Er gehört zu einer Serie: geändert wird nur dieser '
+                'eine Termin, die übrigen bleiben, wie sie sind.'
+            : '$wo Änderungen stehen gleich dort — und damit überall, '
+                'wo dieser Kalender hinsynchronisiert.';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border(
+          left: BorderSide(
+            color: nurLesen ? Colors.redAccent : AppColors.primary,
+            width: 3,
+          ),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            nurLesen ? Icons.lock_outline : Icons.phone_iphone,
+            size: 18,
+            color: nurLesen ? Colors.redAccent : AppColors.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text,
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Alles, was nur ein Termin der App hat.
+  ///
+  /// Ein Termin aus dem Kalender des Handys kennt weder unsere Kategorien
+  /// noch unsere Wiederholung, und eine Vorlage ist er auch nicht.
+  /// Geaendert wird dort, was drueben wirklich steht: Titel, Zeit, Ort,
+  /// Beschreibung.
+  List<Widget> _nurApp() {
+    return [
+        const SizedBox(height: 16),
+        _SectionLabel('Kategorie'),
+        CategoryPicker(
+          selected: _category,
+          onChanged: (c) => setState(
+              () => _category = c ?? CategoryService.fallbackKey),
+        ),
+        const SizedBox(height: 16),
+        _SectionLabel('Wiederholung'),
+        _RepeatSelector(
+          selected: _repeatType,
+          onChanged: (r) => setState(() => _repeatType = r),
+        ),
+        const SizedBox(height: 16),
+        SwitchListTile(
+          value: _infoOnly,
+          onChanged: (v) => setState(() => _infoOnly = v),
+          title: const Text('Nur zur Info',
+              style: TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+          subtitle: const Text(
+              'Zum Beispiel der Dienstplan eines anderen Menschen. Steht '
+              'im Kalender, belegt aber keine Zeit und verhindert nichts',
+              style:
+                  TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+          activeThumbColor: AppColors.primary,
+          tileColor: AppColors.card,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10)),
+        ),
+        // Ein Termin nur zur Kenntnis verhindert ohnehin nichts.
+        if (!_infoOnly) ...[
+          const SizedBox(height: 8),
+          SwitchListTile(
+            value: _todoRein,
+            onChanged: (v) => setState(() => _todoRein = v),
+            title: const Text('To-dos dürfen hier hinein',
+                style:
+                    TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+            subtitle: const Text(
+                'Aus heisst: die Zeit ist belegt, ein To-do lässt sich '
+                'hier nicht ablegen',
+                style:
+                    TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+            activeThumbColor: AppColors.primary,
+            tileColor: AppColors.card,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10)),
+          ),
+        ],
+        _handyZielZeile(),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          value: _isFixed,
+          onChanged: (v) => setState(() => _isFixed = v),
+          title: const Text('Fester Termin (nicht verschiebbar)',
+              style: TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+          subtitle: const Text(
+              'Beim automatischen Zeitplan-Shift wird dieser Termin ignoriert',
+              style:
+                  TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+          activeThumbColor: AppColors.fixedTag,
+          tileColor: AppColors.card,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10)),
+        ),
+        const SizedBox(height: 20),
+        OutlinedButton.icon(
+          onPressed: _alsVorlage,
+          icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+          label: const Text('Als Vorlage speichern'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.textPrimary,
+            side: const BorderSide(color: AppColors.card),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
+          child: Text(
+            'Alles Eingestellte wird unter dem Titel gemerkt. Beim '
+            'nächsten Mal genügt es, den Titel zu tippen.',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
-        title: Text(_isNew ? 'Neuer Termin' : 'Termin bearbeiten',
+        title: Text(
+            widget.drueben
+                ? 'Im Handy-Kalender ändern'
+                : (_isNew ? 'Neuer Termin' : 'Termin bearbeiten'),
             style: const TextStyle(color: AppColors.textPrimary)),
         leading: IconButton(
           icon: const Icon(Icons.close, color: AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
+          if (widget.drueben && _druebenSchreibbar != false)
+            IconButton(
+              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              tooltip: 'Im Kalender löschen',
+              onPressed: _saving ? null : _druebenLoeschen,
+            ),
           const FeedbackIconButton(),
           if (_saving)
             const Padding(
@@ -417,7 +707,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
             )
           else
             TextButton(
-              onPressed: _save,
+              onPressed: _druebenSchreibbar == false ? null : _save,
               child: const Text('Speichern',
                   style: TextStyle(
                       color: AppColors.primary, fontWeight: FontWeight.bold)),
@@ -427,6 +717,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.drueben) _druebenHinweis(),
           VorlagenFeld(
             controller: _titleCtrl,
             art: Vorlagenart.termin,
@@ -448,25 +739,30 @@ class _EventEditScreenState extends State<EventEditScreen> {
             hint: 'Adresse oder Karten-Link (optional)...',
             prefixIcon: Icons.location_on_outlined,
           ),
-          if (_placeGroups.isNotEmpty) ...[
+          if (!widget.drueben && _placeGroups.isNotEmpty) ...[
             const SizedBox(height: 12),
             _ortsgruppe(),
           ],
-          const SizedBox(height: 12),
-          TravelTimePicker(
-            label: 'Anfahrt',
-            minutes: _travelBefore,
-            inherited: _inherited.before,
-            onChanged: (v) => setState(() => _travelBefore = v),
-          ),
-          _gerechneteZeile(),
-          const SizedBox(height: 8),
-          TravelTimePicker(
-            label: 'Abfahrt',
-            minutes: _travelAfter,
-            inherited: _inherited.after,
-            onChanged: (v) => setState(() => _travelAfter = v),
-          ),
+          // An- und Abfahrt eines fremden Termins liegen nicht am Termin,
+          // sondern im TravelService — dafuer gibt es den Knopf
+          // „An-/Abfahrt" im Tipp-Dialog.
+          if (!widget.drueben) ...[
+            const SizedBox(height: 12),
+            TravelTimePicker(
+              label: 'Anfahrt',
+              minutes: _travelBefore,
+              inherited: _inherited.before,
+              onChanged: (v) => setState(() => _travelBefore = v),
+            ),
+            _gerechneteZeile(),
+            const SizedBox(height: 8),
+            TravelTimePicker(
+              label: 'Abfahrt',
+              minutes: _travelAfter,
+              inherited: _inherited.after,
+              onChanged: (v) => setState(() => _travelAfter = v),
+            ),
+          ],
           const SizedBox(height: 16),
           _SectionLabel('Zeitraum'),
           _TimeRow(
@@ -479,90 +775,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
             time: _endTime,
             onTap: () => _pickDateTime(isStart: false),
           ),
-          const SizedBox(height: 16),
-          _SectionLabel('Kategorie'),
-          CategoryPicker(
-            selected: _category,
-            onChanged: (c) => setState(
-                () => _category = c ?? CategoryService.fallbackKey),
-          ),
-          const SizedBox(height: 16),
-          _SectionLabel('Wiederholung'),
-          _RepeatSelector(
-            selected: _repeatType,
-            onChanged: (r) => setState(() => _repeatType = r),
-          ),
-          const SizedBox(height: 16),
-          SwitchListTile(
-            value: _infoOnly,
-            onChanged: (v) => setState(() => _infoOnly = v),
-            title: const Text('Nur zur Info',
-                style: TextStyle(color: AppColors.textPrimary, fontSize: 14)),
-            subtitle: const Text(
-                'Zum Beispiel der Dienstplan eines anderen Menschen. Steht '
-                'im Kalender, belegt aber keine Zeit und verhindert nichts',
-                style:
-                    TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-            activeThumbColor: AppColors.primary,
-            tileColor: AppColors.card,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10)),
-          ),
-          // Ein Termin nur zur Kenntnis verhindert ohnehin nichts.
-          if (!_infoOnly) ...[
-            const SizedBox(height: 8),
-            SwitchListTile(
-              value: _todoRein,
-              onChanged: (v) => setState(() => _todoRein = v),
-              title: const Text('To-dos dürfen hier hinein',
-                  style:
-                      TextStyle(color: AppColors.textPrimary, fontSize: 14)),
-              subtitle: const Text(
-                  'Aus heisst: die Zeit ist belegt, ein To-do lässt sich '
-                  'hier nicht ablegen',
-                  style:
-                      TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-              activeThumbColor: AppColors.primary,
-              tileColor: AppColors.card,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-          ],
-          _handyZielZeile(),
-          const SizedBox(height: 8),
-          SwitchListTile(
-            value: _isFixed,
-            onChanged: (v) => setState(() => _isFixed = v),
-            title: const Text('Fester Termin (nicht verschiebbar)',
-                style: TextStyle(color: AppColors.textPrimary, fontSize: 14)),
-            subtitle: const Text(
-                'Beim automatischen Zeitplan-Shift wird dieser Termin ignoriert',
-                style:
-                    TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-            activeThumbColor: AppColors.fixedTag,
-            tileColor: AppColors.card,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10)),
-          ),
-          const SizedBox(height: 20),
-          OutlinedButton.icon(
-            onPressed: _alsVorlage,
-            icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-            label: const Text('Als Vorlage speichern'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              side: const BorderSide(color: AppColors.card),
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
-            child: Text(
-              'Alles Eingestellte wird unter dem Titel gemerkt. Beim '
-              'nächsten Mal genügt es, den Titel zu tippen.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-            ),
-          ),
+          if (!widget.drueben) ..._nurApp(),
         ],
       ),
     );

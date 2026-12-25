@@ -11,6 +11,7 @@ import '../models/todo.dart';
 import '../models/yearly_checklist.dart';
 import '../models/sonnenlauf.dart';
 import '../services/daylight_service.dart';
+import '../services/geraete_kalender_service.dart';
 import '../services/departure_reminder_service.dart';
 import '../services/listen_service.dart';
 import '../services/local_service.dart';
@@ -741,6 +742,10 @@ class WeekScreenState extends State<WeekScreen> {
       // in die Einstellungen kostet nichts.
       await _loadTodoDropSettings();
       if (!mounted) return;
+      // Ein Termin aus dem Kalenderspeicher des Handys laesst sich dort
+      // aendern, wo er liegt. Ein Abo aus dem Netz nicht — in ein
+      // webcal schreibt niemand zurueck.
+      final istGeraet = GeraeteKalenderService.istGeraeteTermin(event);
       final action = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -795,10 +800,20 @@ class WeekScreenState extends State<WeekScreen> {
                 child: const Text('An-/Abfahrt',
                     style: TextStyle(color: AppColors.primary)),
               ),
+            // Die Kopie in die App gibt es weiterhin — fuer den Fall,
+            // dass man den Termin der App wirklich haben will (eigene
+            // Kategorie, Wiederholung, Vorlage). Beim Handy-Kalender ist
+            // sie aber nicht mehr der einzige Weg.
+            if (istGeraet)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'uebernehmen'),
+                child: const Text('Übernehmen',
+                    style: TextStyle(color: AppColors.textSecondary)),
+              ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, 'edit'),
-              child: const Text('Bearbeiten',
-                  style: TextStyle(color: AppColors.primary)),
+              child: Text(istGeraet ? 'Ändern' : 'Bearbeiten',
+                  style: const TextStyle(color: AppColors.primary)),
             ),
           ],
         ),
@@ -820,7 +835,22 @@ class WeekScreenState extends State<WeekScreen> {
         await TravelOverrideDialog.show(context, event, _kalenderName(event));
         return;
       }
-      if (action == 'edit') {
+      // Aendern, wo er liegt: keine Kopie, kein Ziel. Danach muss der
+      // Kalender neu gelesen werden — die Kennung einer Wiederholung
+      // gilt nach einer Verschiebung nicht mehr.
+      if (action == 'edit' && istGeraet) {
+        final geaendert = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(
+              builder: (_) => EventEditScreen(event: event, drueben: true)),
+        );
+        if (geaendert == true && mounted) {
+          IcsService.pufferVeralten();
+          await _loadIcsEvents();
+        }
+        return;
+      }
+      if (action == 'edit' || action == 'uebernehmen') {
         final appEvent = await _adoptIcsEvent(event, (e) => e);
         if (!mounted) return;
         await Navigator.push(

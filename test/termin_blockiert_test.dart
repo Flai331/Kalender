@@ -168,9 +168,35 @@ void main() {
       expect(GeraeteSchreiber.zielFuer('e1'), isNull);
     });
 
-    testWidgets('ohne Ziel und ohne eigene Wahl gibt es die Zeile nicht',
-        (tester) async {
-      // Dann hat die App womoeglich nicht einmal das Leserecht.
+    testWidgets('auch ohne Vorgabe steht die Wahl offen', (tester) async {
+      // Eine Vorgabe ist eine Bequemlichkeit, keine Bedingung: wer hier
+      // einen Kalender waehlt, hat damit einen gewaehlt.
+      await GeraeteSchreiber.setZiel(null);
+      await oeffne(tester, termin());
+      expect(find.text('Im Handy-Kalender'), findsOneWidget);
+      expect(find.text('Keiner (keine Vorgabe)'), findsOneWidget);
+      final werte = auswahl(tester).items!.map((e) => e.value).toList();
+      expect(werte, ['*', 'kal-7', 'kal-9', '']);
+    });
+
+    testWidgets('und ein so gewaehlter Kalender gilt', (tester) async {
+      await GeraeteSchreiber.setZiel(null);
+      await oeffne(tester, termin());
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Arbeit').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+      expect(GeraeteSchreiber.zielFuer('e1'), 'kal-9',
+          reason: 'ohne eingestellte Vorgabe, nur aus dem Formular heraus');
+    });
+
+    testWidgets('ohne Leserecht bleibt die Zeile weg', (tester) async {
+      // Dann gibt es nichts zu waehlen, und eine leere Auswahl waere nur
+      // eine Zeile, die nichts tut.
+      GeraeteKalenderService.kalenderHaken =
+          () async => throw Exception('kein Recht');
       await GeraeteSchreiber.setZiel(null);
       await oeffne(tester, termin());
       expect(find.text('Im Handy-Kalender'), findsNothing);

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/calendar_event.dart';
+import 'geraete_kalender_service.dart';
 
 /// Schreibt die eigenen Termine in **einen** Kalender des Handys.
 ///
@@ -411,6 +412,42 @@ class GeraeteSchreiber {
       final neu = await _anlegen(kalender, event, ende);
       _merken(event.id, neu, kalender);
       await _sichern();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ── Drueben aendern, wo er liegt ─────────────────────────
+
+  /// Aendert einen Termin **in seinem eigenen** Handy-Kalender.
+  ///
+  /// Das ist der andere Weg als [schreiben]: dort geht ein eigener Termin
+  /// der App in einen gewaehlten Kalender hinueber, hier bleibt ein Termin
+  /// des Handys, wo er ist, und wird dort geaendert. Keine Kopie, kein
+  /// Ziel, keine Paartabelle — die Kennung steht im Termin selbst.
+  ///
+  /// Bei einer Wiederholung aus einer Serie aendert das Plugin nur diesen
+  /// einen Termin und loest ihn dafuer aus der Serie heraus.
+  static Future<bool> druebenAendern(CalendarEvent event) async {
+    final instanz = GeraeteKalenderService.instanzAus(event.id);
+    if (instanz == null) return false;
+    try {
+      await _aendern(instanz, event, event.endTime);
+      return true;
+    } catch (_) {
+      // Nur lesbar, von Hand geloescht, oder die Kennung ist nach einer
+      // Verschiebung nicht mehr gueltig.
+      return false;
+    }
+  }
+
+  /// Nimmt einen Termin aus dem Handy-Kalender weg, in dem er liegt.
+  static Future<bool> druebenEntfernen(String appId) async {
+    final instanz = GeraeteKalenderService.instanzAus(appId);
+    if (instanz == null) return false;
+    try {
+      await (loeschenHaken ?? _loeschen)(instanz);
       return true;
     } catch (_) {
       return false;

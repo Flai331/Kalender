@@ -103,6 +103,32 @@ class GeraeteKalenderService {
         _ => Kalenderrecht.nein,
       };
 
+  // ── Kennungen ──────────────────────────────────────
+
+  /// Kommt der Termin aus dem Kalenderspeicher des Handys?
+  ///
+  /// Ein Abo aus dem Netz sieht fuer die App genauso aus (`source: 'ics'`),
+  /// laesst sich aber nicht beschreiben. Die Kennung unterscheidet sie.
+  static bool istGeraeteTermin(CalendarEvent e) =>
+      e.source == 'ics' && e.id.startsWith('dev_');
+
+  /// Die Kennung drueben: aus `dev_<instanceId>` wird `<instanceId>`.
+  ///
+  /// Genau die will das Plugin zum Aendern und Loeschen haben.
+  static String? instanzAus(String appId) =>
+      appId.startsWith('dev_') && appId.length > 4
+          ? appId.substring(4)
+          : null;
+
+  /// Eine Wiederholung aus einer Serie?
+  ///
+  /// Das Plugin haengt an die Kennung der Serie den Zeitpunkt dieser einen
+  /// Wiederholung: `eventId@timestamp`. Wer so einen aendert, aendert nur
+  /// diesen einen Termin — das Plugin loest ihn dafuer aus der Serie
+  /// heraus.
+  static bool istWiederholung(String appId) =>
+      (instanzAus(appId) ?? '').contains('@');
+
   // ── Lesen ──────────────────────────────────────────────────
 
   /// Alle Kalender des Handys. Bei Fehlern eine leere Liste — eine Liste,
