@@ -167,6 +167,7 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 | Abo-Termine stehen nach einem Start grau da | `CalendarEvent.toJson` speichert `calendarColor` nicht | beim Sichern eigens dazuschreiben (`IcsService._alsJson`) |
 | Ein ausgeblendeter Kalender ist noch eine Viertelstunde zu sehen | der Puffer wusste nichts von der Änderung | `saveSources` ruft `pufferVeralten()` |
 | Ein ausgeblendeter Kalender steht weiter in der Woche | der Puffer wird gezeigt, während neu geholt wird, und hielt seine Termine noch | `saveSources` wirft sie mit `nurSichtbare` **sofort** aus `_letzter`; `pufferLaden` nimmt nur **sichtbare** Quellen |
+| Eine Geste bricht ab, sobald sich die Ansicht ändert | im `Stack` kamen Kinder dazu, Flutter vergleicht nach Position und baut das Element neu | dem Element einen `ValueKey` geben, dann vergleicht Flutter danach |
 | Die To-do-Leiste unten ist fast weg | sie sitzt als `bottomNavigationBar`, und Scaffold spart die Navigationsleiste dort **nicht** aus | `SafeArea(top: false)` drin, Farbe außen — sonst scheint der Kalender durch |
 | Ein Tipp auf eine Zeile in den Einstellungen fühlt sich tot an | ein eingefärbter `Container` zwischen `Material` und `ListTile` verschluckt das Kringel | `_Section` benutzt `Material(color:, borderRadius:, clipBehavior:)` |
 | Die unteren Knöpfe eines Blatts sind halb verdeckt | die Navigationsleiste des Handys liegt darüber | `SafeArea(top: false)` im Blatt — `showModalBottomSheet` spart sie **nicht** von selbst aus |
@@ -1096,6 +1097,18 @@ Finger. Angelegt wird erst beim Speichern.
 - Das Abbild sitzt dieselben 36 px über dem Finger wie beim Ziehen
 - Ein kurzer Tipp legt weiterhin nichts an, und ein Zug scrollt weiterhin:
   der lange Druck gewinnt nur, wenn der Finger erst einmal liegen bleibt
+- **Wer still hält, zoomt heran.** Dieselbe Leiter wie beim Ziehen
+  (30 → 15 → 5 → 1 Min., `SnapState`): `begin()` beim Drücken,
+  ein Ruhe-Zeitgeber von 600 ms wie in `_onDragMove`, `stop()` beim
+  Loslassen. Nach jedem Zoomschritt rechnet `_rasterGeaendert()` die
+  Vorschau aus dem gemerkten Fingerpunkt neu — unter demselben Finger
+  liegt sonst eine andere Uhrzeit, als die Vorschau verspricht
+- **Die Fläche braucht einen `ValueKey`**, und das ist keine Zierde:
+  sobald das feinere Raster seine Hilfslinien in den Stapel schiebt, rücken
+  alle Kinder dahinter eine Stelle weiter. Ohne Schlüssel vergleicht Flutter
+  nach Position, trifft auf dasselbe `Positioned`, aktualisiert es mit einem
+  anderen Kind — und der `GestureDetector` darin ist mitsamt der laufenden
+  Geste weg. Der Fehler sieht aus wie „das Loslassen kommt nicht an"
 
 Tests: `test/neuer_termin_halten_test.dart` — Vorschau beim Halten, Rasten
 beim Nachziehen, Tipp ohne Wirkung, der Termin unter dem Finger wird

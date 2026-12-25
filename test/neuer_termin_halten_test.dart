@@ -15,6 +15,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Wie in Outlook: beim Halten erscheint ein durchscheinendes Abbild,
 /// beim Loslassen geht das Formular auf — eine Stunde lang, zur Uhrzeit
 /// unter dem Finger.
+/// Der Abstand zweier Stundenmarken auf der Zeitachse — also wie hoch
+/// eine Stunde gerade gezeichnet wird.
+double _stundenhoehe(WidgetTester t) {
+  final zehn = t.getTopLeft(find.text('10:00').first).dy;
+  final elf = t.getTopLeft(find.text('11:00').first).dy;
+  return elf - zehn;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -170,6 +178,18 @@ void main() {
     await tester.pump(kLongPressTimeout);
     expect(find.byKey(stelle), findsOneWidget, reason: 'Abbild beim Halten');
 
+    // Und still gehalten zoomt die Ansicht heran: eine Stunde ist dann
+    // nicht mehr 60 Punkte hoch, sondern 150. Genau dafuer haelt man
+    // still — um die Minute zu treffen.
+    final vorher = _stundenhoehe(tester);
+    expect(vorher, closeTo(60, 1));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pump();
+    expect(SnapState.current, 15);
+    expect(_stundenhoehe(tester), closeTo(150, 1),
+        reason: 'die Ansicht muss wirklich heranzoomen, nicht nur rasten');
+
     await geste.up();
     await tester.pumpAndSettle();
     expect(find.text('Speichern'), findsOneWidget,
@@ -196,5 +216,71 @@ void main() {
 
     await geste.up();
     await tester.pump();
+  });
+
+  testWidgets('wer still haelt, bekommt das feinere Raster', (tester) async {
+    // Dieselbe Leiter wie beim Ziehen: 30 Minuten, nach anderthalb
+    // Sekunden Ruhe 15, dann 5, dann 1.
+    final neu = await baue(tester);
+    final geste = await tester.startGesture(fuer(150));
+    await tester.pump(kLongPressTimeout);
+    expect(SnapState.current, 30, reason: 'am Anfang grob');
+
+    // 600 ms Ruhe lassen die Leiter anlaufen, dann je 1500 ms eine Stufe.
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(SnapState.current, 15);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(SnapState.current, 5);
+
+    // Und die Uhrzeit unter dem Finger rastet jetzt feiner.
+    await geste.moveTo(fuer(187));
+    await tester.pump();
+    expect(neu, isEmpty);
+    await geste.up();
+    await tester.pump();
+    expect(neu, [DateTime(2026, 11, 23, 11, 5)],
+        reason: '187 Minuten nach 8:00 ist 11:07, auf 5 gerastet 11:05');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('eine Bewegung haelt die Leiter wieder an', (tester) async {
+    await baue(tester);
+    final geste = await tester.startGesture(fuer(150));
+    await tester.pump(kLongPressTimeout);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(SnapState.current, 15);
+
+    // Der Finger wandert weiter: von vorn mit dem groben Raster.
+    await geste.moveTo(fuer(300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(SnapState.current, 15, reason: 'die Stufe bleibt, die Uhr haelt');
+    await geste.up();
+    await tester.pump();
+    expect(SnapState.current, 30, reason: 'losgelassen: zurueck auf grob');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('und nach dem Zoomen steht die Vorschau wieder richtig',
+      (tester) async {
+    // In der echten Woche zoomt die Ansicht beim feineren Raster heran.
+    // Dann liegt unter demselben Finger eine andere Uhrzeit — die
+    // Vorschau muss nachrechnen, sonst verspricht sie etwas Falsches.
+    final neu = await baue(tester);
+    final geste = await tester.startGesture(fuer(150));
+    await tester.pump(kLongPressTimeout);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 1600));
+
+    expect(find.byKey(stelle), findsOneWidget);
+    await geste.up();
+    await tester.pump();
+    expect(neu, [DateTime(2026, 11, 23, 10, 30)],
+        reason: 'der Finger lag die ganze Zeit auf derselben Stelle');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
   });
 }

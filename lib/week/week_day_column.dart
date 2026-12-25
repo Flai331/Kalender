@@ -260,6 +260,13 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
   }
 
   void _rasterGeaendert() {
+    // Beim Halten gibt es nichts Gezogenes — nur den Finger. Und nach dem
+    // Zoomen liegt unter ihm eine andere Uhrzeit als eben noch.
+    if (_haelt) {
+      final halte = _haltePunkt;
+      if (halte != null) _zeigeHalteVorschau(halte);
+      return;
+    }
     final punkt = _letzterPunkt;
     final daten = _letzteDaten;
     if (punkt == null || daten == null) return;
@@ -314,21 +321,48 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
   /// Halten begonnen hat, darf das Halten auch beenden.
   bool _haelt = false;
 
+  /// Wo der Finger zuletzt lag — um nach dem Zoomen neu zu rechnen.
+  Offset? _haltePunkt;
+
   void _haltenBeginnt(Offset punkt) {
-    final minute = _gerasteteMinute(punkt);
-    if (minute == null) return;
+    if (_gerasteteMinute(punkt) == null) return;
     _haelt = true;
     // Dasselbe kurze Tacken wie beim Aufnehmen eines To-dos: der Finger
     // merkt, dass die App den Druck verstanden hat.
     HapticFeedback.selectionClick();
-    _einfuegestelle.value = (minute: minute, dauer: neuerTerminDauer);
+    // Von hier an gilt dasselbe wie beim Ziehen: wer still haelt, bekommt
+    // das feinere Raster und die Ansicht zoomt heran. Ein neuer Termin
+    // will genauso genau gesetzt werden wie ein verschobener.
+    SnapState.begin();
+    _zeigeHalteVorschau(punkt);
+    _halteRuhe(punkt);
   }
 
   void _haltenBewegt(Offset punkt) {
     if (!_haelt) return;
+    _zeigeHalteVorschau(punkt);
+    _halteRuhe(punkt);
+  }
+
+  /// Setzt die Vorschau auf die Stelle unter dem Finger.
+  void _zeigeHalteVorschau(Offset punkt) {
+    _haltePunkt = punkt;
     final minute = _gerasteteMinute(punkt);
     if (minute == null) return;
+    SnapState.updateTime(
+        widget.startHour + minute ~/ 60, minute % 60);
     _einfuegestelle.value = (minute: minute, dauer: neuerTerminDauer);
+  }
+
+  /// Haelt die Zoom-Leiter an, solange sich der Finger bewegt, und laesst
+  /// sie nach einer kurzen Ruhe wieder anlaufen — wie beim Ziehen.
+  void _halteRuhe(Offset punkt) {
+    final letzter = _letzterZugPunkt;
+    if (letzter != null && (punkt - letzter).distance < _zittergrenze) return;
+    _letzterZugPunkt = punkt;
+    SnapState.pause();
+    _stillTimer?.cancel();
+    _stillTimer = Timer(const Duration(milliseconds: 600), SnapState.resume);
   }
 
   /// Losgelassen: aus der Vorschau wird das Formular.
@@ -336,7 +370,7 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
     if (!_haelt) return;
     _haelt = false;
     final stelle = _einfuegestelle.value;
-    _einfuegestelle.value = null;
+    _halteAufraeumen();
     if (stelle == null) return;
     final minute = widget.startHour * 60 + stelle.minute;
     widget.onNeuerTermin?.call(DateTime(widget.day.year, widget.day.month,
@@ -346,7 +380,17 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
   void _haltenAb() {
     if (!_haelt) return;
     _haelt = false;
+    _halteAufraeumen();
+  }
+
+  /// Zeitgeber aus, Leiter zurueck auf 30 Minuten, Vorschau weg.
+  void _halteAufraeumen() {
+    _stillTimer?.cancel();
+    _stillTimer = null;
+    _letzterZugPunkt = null;
+    _haltePunkt = null;
     _einfuegestelle.value = null;
+    SnapState.stop();
   }
 
   /// Zeigt die Einfuegestelle im Raster und sagt der Blase am Finger
@@ -583,6 +627,13 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
                   // dann kommt hier nichts an, und das ist richtig so.
                   if (widget.onNeuerTermin != null)
                     Positioned.fill(
+                      // Der Schluessel ist hier nicht Zierde: sobald das
+                      // feinere Raster seine Hilfslinien dazwischenschiebt,
+                      // ruecken alle Kinder dahinter eine Stelle weiter.
+                      // Ohne ihn vergleicht Flutter nach Position, wirft
+                      // dieses Element weg und baut es neu — mitten im
+                      // Druck, und die Geste ist verloren.
+                      key: const ValueKey('neuer_termin'),
                       child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
                         onLongPressStart: (d) =>
