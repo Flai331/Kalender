@@ -12,7 +12,7 @@ import 'reminder_service.dart';
 /// Eine Zeile der Uebersicht: wann, was, und ob es ein To-do ist.
 typedef Zeile = ({DateTime wann, String text, bool istTodo});
 
-/// Was als naechstes ansteht \u2014 Termine und To-dos \u2014 auf dem
+/// Was als naechstes ansteht - Termine und To-dos - auf dem
 /// Sperrbildschirm.
 ///
 /// **Warum eine Meldung und kein Widget.** Echte Sperrbildschirm-Widgets
@@ -20,7 +20,7 @@ typedef Zeile = ({DateTime wann, String text, bool istTodo});
 /// und was Samsung und Android 16 dort zeigen, ist dem Hersteller
 /// vorbehalten. Eine stille, bleibende Meldung mit `visibility: public` ist
 /// die Stelle, an der eine App auf dem gesperrten Bildschirm etwas
-/// hinschreiben kann \u2014 aufklappbar, mit bis zu [maxZeilen] Eintraegen.
+/// hinschreiben kann - aufklappbar, mit bis zu [maxZeilen] Eintraegen.
 ///
 /// Getrennt von den Knoepfen zum Starten und Beenden: das hier ist zum
 /// Lesen, das andere zum Druecken.
@@ -61,8 +61,8 @@ class SperrUebersicht {
 
   /// Die Uhrzeit, und bei morgen auch der Tag.
   ///
-  /// Ohne das stuende \u002208:00\u0022 fuer etwas, das erst in sechzehn Stunden
-  /// anfaengt \u2014 auf einem gesperrten Bildschirm liest das niemand richtig.
+  /// Ohne das stuende "08:00" fuer etwas, das erst in sechzehn Stunden
+  /// anfaengt - auf einem gesperrten Bildschirm liest das niemand richtig.
   static String _wann(DateTime t, DateTime jetzt) {
     final heute = DateTime(jetzt.year, jetzt.month, jetzt.day);
     final tag = DateTime(t.year, t.month, t.day);
@@ -73,7 +73,7 @@ class SperrUebersicht {
     return '${t.day}.${t.month}. ${_hm(t)}';
   }
 
-  /// Der geplante Anfang eines To-dos \u2014 null, wenn es nicht eingeplant ist.
+  /// Der geplante Anfang eines To-dos - null, wenn es nicht eingeplant ist.
   static DateTime? _beginn(Todo t) {
     final tag = t.scheduledDate;
     final std = t.scheduledStartHour;
@@ -169,7 +169,7 @@ class SperrUebersicht {
 
   // ── Stellen ──────────────────────────────────────────────────────────
 
-  /// Schreibt die Uebersicht neu \u2014 oder nimmt sie weg.
+  /// Schreibt die Uebersicht neu - oder nimmt sie weg.
   ///
   /// Ohne Argumente holt sie sich alles selbst, und zwar nur aus dem, was
   /// auf dem Geraet liegt: der Abo-Puffer wird hoechstens alle 15 Minuten
@@ -191,7 +191,7 @@ class SperrUebersicht {
       final alle = zeilen(alleTermine, alleTodos, zeit);
       if (alle.isEmpty) {
         // Nichts anzuzeigen heisst nichts anzeigen: eine Meldung
-        // \u0022nichts steht an\u0022 waere nur im Weg.
+        // "nichts steht an" waere nur im Weg.
         await ReminderService.cancel(meldungsId);
         return;
       }
@@ -207,7 +207,7 @@ class SperrUebersicht {
     }
   }
 
-  /// Eigene Termine und die aus den Abos \u2014 ohne die, die als Kopie
+  /// Eigene Termine und die aus den Abos - ohne die, die als Kopie
   /// zurueckkommen.
   static Future<List<CalendarEvent>> _termine() async {
     final eigene = await LocalService.getAllEvents();
