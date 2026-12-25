@@ -25,6 +25,11 @@ Gerät (drift). Kein Server, kein Konto. Hauptbereiche:
   Umgeschaltet wird über das Menü in der Titelzeile, geblättert über die
   Pfeile **oder durch Wischen** (`_onSwipe`, Schwelle 120 px/s). Ein Schritt
   ist je nach Ansicht ein Tag, eine Woche oder ein Monat (`_navigate`)
+- **Welcher Tag beim Umschalten gilt** (`_anchorDay`): aus dem Monat der
+  gewählte Tag, aus der Woche `_tagDerWoche` — **heute**, wenn heute in der
+  gezeigten Woche liegt, sonst der **Montag** dieser Woche. Wer in dieser
+  Woche steht, meint meistens heute; wer geblättert hat, meint den Anfang
+  der Woche, die er sieht, und nicht einen Tag, der dort nicht vorkommt
 - `_visibleStart` / `_visibleEnd` sind der Zeitraum der aktuellen Ansicht.
   Streams (`_initStreams`) und ICS-Laden (`_loadIcsEvents`) hängen daran —
   die Monatsansicht braucht mehr als eine Woche

@@ -294,11 +294,26 @@ class WeekScreenState extends State<WeekScreen> {
       ? addDays(monthGridDays(_month).last, 1)
       : addDays(_visibleStart, 7);
 
+  /// Beim Umschalten von Woche auf Tag: **heute**, wenn heute in der
+  /// gezeigten Woche liegt — sonst der Montag dieser Woche.
+  ///
+  /// Wer in dieser Woche steht, meint meistens heute. Wer in eine andere
+  /// geblaettert hat, meint ihren Anfang und nicht einen Tag, der dort gar
+  /// nicht vorkommt.
+  DateTime get _tagDerWoche {
+    final start =
+        DateTime(_weekStart.year, _weekStart.month, _weekStart.day);
+    final jetzt = DateTime.now();
+    final heute = DateTime(jetzt.year, jetzt.month, jetzt.day);
+    final ende = DateTime(start.year, start.month, start.day + 7);
+    return !heute.isBefore(start) && heute.isBefore(ende) ? heute : start;
+  }
+
   /// Der Tag, auf dem die Ansicht gerade steht. Beim Umschalten bleibt man
   /// damit am selben Datum, statt auf heute zurueckzufallen.
   DateTime get _anchorDay => switch (_view) {
         CalendarView.tag => _selectedDay,
-        CalendarView.woche => _weekStart,
+        CalendarView.woche => _tagDerWoche,
         CalendarView.monat =>
           (_selectedDay.year == _month.year && _selectedDay.month == _month.month)
               ? _selectedDay
