@@ -1012,6 +1012,31 @@ Das ist die Antwort auf „wo landet das, wenn ich jetzt loslasse".
 Tests: `test/einfuegestelle_test.dart` (Spalte 300×360, 8–14 Uhr bei 60 px/h,
 damit 1 px = 1 Minute ist).
 
+### Lange drücken legt einen Termin an
+
+Wie in Outlook: auf eine freie Stelle drücken und halten, beim Halten steht
+dort dasselbe durchscheinende Abbild wie beim Ziehen — eine Stunde lang —
+und beim **Loslassen** geht das Terminfenster auf, mit der Uhrzeit unter dem
+Finger. Angelegt wird erst beim Speichern.
+
+- Die Fläche liegt im Stapel **unter** den Blöcken. Sonst wäre das
+  Verschieben kaputt: dort ist der lange Druck schon an
+  `LongPressDraggable` vergeben. `HitTestBehavior.translucent`, damit das
+  Raster darunter sichtbar bleibt
+- Liegt ein To-do in der Hand, fängt die Tipp-Fläche ganz oben alles ab —
+  dann kommt hier nichts an, und das ist richtig so
+- `_haelt` merkt, dass **dieses** Halten die Vorschau gesetzt hat: derselbe
+  `ValueNotifier` gehört sonst dem Ziehen
+- Die Spalte sagt nur die Uhrzeit, das Formular macht die Woche auf
+  (`onNeuerTermin`) — `EventEditScreen(start: ...)`
+- Ein kurzer Tipp legt weiterhin nichts an, und ein Zug scrollt weiterhin:
+  der lange Druck gewinnt nur, wenn der Finger erst einmal liegen bleibt
+
+Tests: `test/neuer_termin_halten_test.dart` — Vorschau beim Halten, Rasten
+beim Nachziehen, Tipp ohne Wirkung, der Termin unter dem Finger wird
+aufgenommen statt angelegt, und dasselbe in der echten Wochenansicht mit
+ihren Scrollern.
+
 ## Ans Losfahren erinnern (`services/departure_reminder_service.dart`)
 
 Meldet sich vor der **Abfahrt**, nicht vor dem Termin: wer um 8:00 anfangen

@@ -28,7 +28,11 @@ const _uuid = Uuid();
 class EventEditScreen extends StatefulWidget {
   final CalendarEvent? event;
 
-  const EventEditScreen({super.key, this.event});
+  /// Wann der neue Termin anfangen soll — aus dem langen Druck in der
+  /// Wochenansicht. Ohne das faengt er zur naechsten halben Stunde an.
+  final DateTime? start;
+
+  const EventEditScreen({super.key, this.event, this.start});
 
   @override
   State<EventEditScreen> createState() => _EventEditScreenState();
@@ -82,7 +86,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
     _titleCtrl = TextEditingController(text: e?.title ?? '');
     _descCtrl = TextEditingController(text: e?.description ?? '');
     _addressCtrl = TextEditingController(text: e?.address ?? '');
-    _startTime = e?.startTime ?? _roundToNext30();
+    _startTime = e?.startTime ?? widget.start ?? _roundToNext30();
     _endTime = e?.endTime ?? _startTime.add(const Duration(hours: 1));
     _category = e?.category ?? CategoryService.fallbackKey;
     _isFixed = e?.isFixed ?? false;

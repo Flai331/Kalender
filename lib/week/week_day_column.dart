@@ -1,5 +1,6 @@
 ﻿import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../app_colors.dart';
 import '../models/todo.dart';
 import '../models/calendar_event.dart';
@@ -128,6 +129,12 @@ class WeekDayColumn extends StatefulWidget {
   /// und gerade in einem vollen Tag ist dort kaum etwas frei.
   final bool tippModus;
 
+  /// Lange auf eine freie Stelle gedrueckt: hier soll ein Termin hin.
+  ///
+  /// Die Spalte sagt nur, **wann** — was daraus wird, entscheidet die
+  /// Wochenansicht.
+  final void Function(DateTime start)? onNeuerTermin;
+
   /// Wohin das To-do aus der Hand soll.
   final void Function(DateTime day, int hour, int minute)? onLeerTipp;
 
@@ -149,6 +156,7 @@ class WeekDayColumn extends StatefulWidget {
     this.allDayEvents = const [],
     this.showHeader = true,
     this.tippModus = false,
+    this.onNeuerTermin,
     this.onLeerTipp,
   });
 
@@ -267,6 +275,52 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
     final rohMinuten =
         (local.dy / _minuteHeight).clamp(0.0, _totalMinutes - 1.0).toInt();
     return SnapState.snap(rohMinuten, _totalMinutes);
+  }
+
+  // ── Lange druecken: hier soll ein Termin hin ───────────────────
+
+  /// Wie lang ein so angelegter Termin erst einmal ist.
+  static const int neuerTerminDauer = 60;
+
+  /// Ob gerade ein neuer Termin unter dem Finger liegt.
+  ///
+  /// Noetig, weil dieselbe Vorschau auch das Ziehen benutzt: nur was das
+  /// Halten begonnen hat, darf das Halten auch beenden.
+  bool _haelt = false;
+
+  void _haltenBeginnt(Offset punkt) {
+    final minute = _gerasteteMinute(punkt);
+    if (minute == null) return;
+    _haelt = true;
+    // Dasselbe kurze Tacken wie beim Aufnehmen eines To-dos: der Finger
+    // merkt, dass die App den Druck verstanden hat.
+    HapticFeedback.selectionClick();
+    _einfuegestelle.value = (minute: minute, dauer: neuerTerminDauer);
+  }
+
+  void _haltenBewegt(Offset punkt) {
+    if (!_haelt) return;
+    final minute = _gerasteteMinute(punkt);
+    if (minute == null) return;
+    _einfuegestelle.value = (minute: minute, dauer: neuerTerminDauer);
+  }
+
+  /// Losgelassen: aus der Vorschau wird das Formular.
+  void _haltenEndet() {
+    if (!_haelt) return;
+    _haelt = false;
+    final stelle = _einfuegestelle.value;
+    _einfuegestelle.value = null;
+    if (stelle == null) return;
+    final minute = widget.startHour * 60 + stelle.minute;
+    widget.onNeuerTermin?.call(DateTime(widget.day.year, widget.day.month,
+        widget.day.day, minute ~/ 60, minute % 60));
+  }
+
+  void _haltenAb() {
+    if (!_haelt) return;
+    _haelt = false;
+    _einfuegestelle.value = null;
   }
 
   /// Zeigt die Einfuegestelle im Raster und sagt der Blase am Finger
@@ -485,6 +539,24 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
 
                   // Snap-Hilfslinien
                   if (dragging && snapMinutes < 60) ..._buildSnapLines(snapMinutes),
+
+                  // Lange druecken legt hier einen Termin an. Unter den
+                  // Bloecken, damit ein langer Druck auf einen Termin
+                  // weiterhin diesen Termin aufnimmt. Liegt ein To-do in
+                  // der Hand, faengt die Flaeche ganz oben alles ab —
+                  // dann kommt hier nichts an, und das ist richtig so.
+                  if (widget.onNeuerTermin != null)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onLongPressStart: (d) =>
+                            _haltenBeginnt(d.globalPosition),
+                        onLongPressMoveUpdate: (d) =>
+                            _haltenBewegt(d.globalPosition),
+                        onLongPressEnd: (_) => _haltenEndet(),
+                        onLongPressCancel: _haltenAb,
+                      ),
+                    ),
 
                   ..._buildEventBlocks(layout, totalWidth),
                   ..._buildTodoBlocks(layout, totalWidth),

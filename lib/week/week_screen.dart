@@ -977,6 +977,18 @@ class WeekScreenState extends State<WeekScreen> {
     }
   }
 
+  /// Lange auf eine freie Stelle gedrueckt: dort einen Termin anlegen.
+  ///
+  /// Das Formular geht erst beim Loslassen auf, mit der Uhrzeit unter dem
+  /// Finger und einer Stunde Dauer. Angelegt wird nichts, solange niemand
+  /// speichert — wer sich vertippt hat, geht einfach zurueck.
+  Future<void> _neuerTerminBei(DateTime start) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => EventEditScreen(start: start)),
+    );
+  }
+
   Future<void> _addEvent() async {
     await Navigator.push(
       context,
@@ -1860,6 +1872,7 @@ class WeekScreenState extends State<WeekScreen> {
                                           onTodoDroppedOnEvent: _onTodoDroppedOnEvent,
                                           tippModus: _inDerHand != null,
                                           onLeerTipp: _ausDerHand,
+                                          onNeuerTermin: _neuerTerminBei,
                                         ),
                                       );
                                     }),
@@ -1977,6 +1990,7 @@ class WeekScreenState extends State<WeekScreen> {
                                         onTodoDroppedOnEvent: _onTodoDroppedOnEvent,
                                         tippModus: _inDerHand != null,
                                         onLeerTipp: _ausDerHand,
+                                        onNeuerTermin: _neuerTerminBei,
                                       ),
                                     ),
                                   ],
