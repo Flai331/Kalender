@@ -106,6 +106,18 @@ class SnapState {
 // ── WeekDayColumn ─────────────────────────────────────────────────────────────
 
 class WeekDayColumn extends StatefulWidget {
+  /// Wie weit ueber dem Finger die Stelle liegt, in Pixeln.
+  ///
+  /// Eine Fingerkuppe deckt rund 8 Millimeter ab, hier also etwa 40 Punkte —
+  /// und darunter liegt genau die Stelle, die man sehen will. Darum sitzt
+  /// die Vorschau ein Stueck darueber: die Uhrzeit steht an ihrer Oberkante
+  /// und damit knapp ueber der Hand.
+  ///
+  /// In Pixeln gerechnet, nicht in Minuten: es geht um den Finger, und der
+  /// wird beim Hineinzoomen nicht kleiner. Bei 60 px je Stunde sind das eine
+  /// halbe Stunde, bei dreifachem Zoom zehn Minuten.
+  static const double fingerLuft = 36.0;
+
   final DateTime day;
   final List<CalendarEvent> events;
   final List<Todo> todos;
@@ -268,14 +280,21 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
   /// Finger — genau die Kante landet nachher auf der Uhrzeit. Vorschau und
   /// Ablegen rechnen darum hier gemeinsam, sonst stuende der Block hinterher
   /// woanders als die Vorschau versprach.
-  int? _gerasteteMinute(Offset globalPunkt) {
+  ///
+  /// `luft` hebt die Stelle um [WeekDayColumn.fingerLuft] an: beim Halten und beim Ziehen
+  /// deckt die Hand genau das zu, worauf es ankommt. Beim Tippen nicht —
+  /// dort ist nichts zu sehen, was die Hand verdecken koennte, und eine
+  /// verschobene Uhrzeit waere nur eine Ueberraschung.
+  int? _gerasteteMinute(Offset globalPunkt, {bool luft = true}) {
     final box = _gridKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return null;
     final local = box.globalToLocal(globalPunkt);
+    final dy = local.dy - (luft ? WeekDayColumn.fingerLuft : 0.0);
     final rohMinuten =
-        (local.dy / _minuteHeight).clamp(0.0, _totalMinutes - 1.0).toInt();
+        (dy / _minuteHeight).clamp(0.0, _totalMinutes - 1.0).toInt();
     return SnapState.snap(rohMinuten, _totalMinutes);
   }
+
 
   // ── Lange druecken: hier soll ein Termin hin ───────────────────
 
@@ -415,7 +434,7 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
   /// Dasselbe Raster wie beim Ziehen: wer auf 13:07 tippt, meint halb eins
   /// oder eins, nicht sieben nach.
   void _handleTipp(Offset globalOffset) {
-    final snapped = _gerasteteMinute(globalOffset);
+    final snapped = _gerasteteMinute(globalOffset, luft: false);
     if (snapped == null) return;
     widget.onLeerTipp?.call(
         widget.day, widget.startHour + snapped ~/ 60, snapped % 60);

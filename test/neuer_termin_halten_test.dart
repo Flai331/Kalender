@@ -63,14 +63,17 @@ void main() {
     return neu;
   }
 
-  /// Der Punkt in der Spalte, der zu dieser Minute nach 8:00 gehoert.
-  Offset bei(double minute) => Offset(breite / 2, minute);
+  /// Der Punkt, auf den man druecken muss, damit es diese Minute nach
+  /// 8:00 wird. Die Stelle liegt um [WeekDayColumn.fingerLuft] ueber dem
+  /// Finger — der Finger also um dieselbe Strecke darunter.
+  Offset fuer(double minute) =>
+      Offset(breite / 2, minute + WeekDayColumn.fingerLuft);
 
   testWidgets('beim Halten erscheint das Abbild, beim Loslassen das Formular',
       (tester) async {
     final neu = await baue(tester);
 
-    final geste = await tester.startGesture(bei(150));
+    final geste = await tester.startGesture(fuer(150));
     // Noch nichts: ein kurzer Druck ist ein Tipp, kein neuer Termin.
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byKey(stelle), findsNothing);
@@ -91,12 +94,12 @@ void main() {
   testWidgets('das Abbild folgt dem Finger und rastet ein', (tester) async {
     final neu = await baue(tester);
 
-    final geste = await tester.startGesture(bei(150));
+    final geste = await tester.startGesture(fuer(150));
     await tester.pump(kLongPressTimeout);
-    await geste.moveTo(bei(188));
+    await geste.moveTo(fuer(188));
     await tester.pump();
-    // 188 Minuten nach 8:00 ist 11:08 — gerastet auf den Viertelstunden-
-    // Schritt der App wird daraus 11:00.
+    // 188 Minuten nach 8:00 ist 11:08 — gerastet auf die halbe Stunde,
+    // mit der jeder Zug anfaengt, wird daraus 11:00.
     expect(find.text('11:00 – 12:00'), findsOneWidget);
 
     await geste.up();
@@ -106,7 +109,7 @@ void main() {
 
   testWidgets('ein kurzer Tipp legt nichts an', (tester) async {
     final neu = await baue(tester);
-    await tester.tapAt(bei(150));
+    await tester.tapAt(fuer(150));
     await tester.pump();
     expect(neu, isEmpty);
     expect(find.byKey(stelle), findsNothing);
@@ -126,7 +129,9 @@ void main() {
     final neu = await baue(tester, events: [termin]);
     final ruht = tester.getTopLeft(find.text('Zahnarzt')).dy;
 
-    final geste = await tester.startGesture(bei(150));
+    // Hier zaehlt, wo der **Finger** liegt, nicht wo die Stelle laege:
+    // 150 px unter dem oberen Rand ist mitten im Block von 10 bis 11.
+    final geste = await tester.startGesture(Offset(breite / 2, 150));
     await tester.pump(kLongPressTimeout);
     await tester.pump(const Duration(milliseconds: 100));
     // Der Termin haengt jetzt am Finger: an seiner Stelle im Raster
@@ -172,5 +177,24 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('das Abbild sitzt ueber dem Finger, nicht darunter',
+      (tester) async {
+    // Darum geht es bei der ganzen Luft: der Daumen deckt sonst genau die
+    // Uhrzeit zu, die man lesen will.
+    await baue(tester);
+    const finger = 200.0;
+    final geste = await tester.startGesture(Offset(breite / 2, finger));
+    await tester.pump(kLongPressTimeout);
+
+    final oben = tester.getTopLeft(find.byKey(stelle)).dy;
+    expect(oben, lessThan(finger - 20),
+        reason: 'die Uhrzeit steht sonst unter der Fingerkuppe');
+    expect(oben, greaterThan(finger - 60),
+        reason: 'so weit darf sie auch nicht wegrutschen');
+
+    await geste.up();
+    await tester.pump();
   });
 }

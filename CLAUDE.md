@@ -1008,6 +1008,14 @@ Das ist die Antwort auf „wo landet das, wenn ich jetzt loslasse".
 - Weil die Leiter (30 → 15 → 5 → 1 Min.) auch rastet, wenn der Finger
   stillsteht, hängt die Spalte am `snapNotifier` und rechnet mit dem
   gemerkten letzten Punkt neu
+- **Die Stelle liegt `WeekDayColumn.fingerLuft` (36 px) über dem Finger**,
+  sonst deckt die Hand genau das zu, was man lesen will. In Pixeln, nicht in
+  Minuten: beim Hineinzoomen wird der Finger nicht kleiner, also sind es bei
+  60 px/h eine halbe Stunde und bei 150 px/h gut 14 Minuten. Beim **Tippen**
+  gilt die Luft nicht (`luft: false`) — dort ist nichts zu sehen, was die
+  Hand verdecken könnte, und eine verschobene Uhrzeit wäre nur eine
+  Überraschung. Tests, die auf eine Uhrzeit zielen, müssen den Finger um
+  diese Luft **tiefer** ansetzen
 
 Tests: `test/einfuegestelle_test.dart` (Spalte 300×360, 8–14 Uhr bei 60 px/h,
 damit 1 px = 1 Minute ist).
@@ -1029,6 +1037,7 @@ Finger. Angelegt wird erst beim Speichern.
   `ValueNotifier` gehört sonst dem Ziehen
 - Die Spalte sagt nur die Uhrzeit, das Formular macht die Woche auf
   (`onNeuerTermin`) — `EventEditScreen(start: ...)`
+- Das Abbild sitzt dieselben 36 px über dem Finger wie beim Ziehen
 - Ein kurzer Tipp legt weiterhin nichts an, und ein Zug scrollt weiterhin:
   der lange Druck gewinnt nur, wenn der Finger erst einmal liegen bleibt
 

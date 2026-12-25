@@ -285,8 +285,9 @@ void main() {
       final anker = kasten.center.dy - kasten.top;
       final g = await t.startGesture(kasten.center);
       await t.pump(const Duration(milliseconds: 600));
-      // Obere Kante des Gezogenen auf 100 px unter dem Spaltenanfang.
-      await g.moveTo(Offset(150, 100 + anker));
+      // Einfuegestelle auf 100 px unter dem Spaltenanfang — der Finger
+      // steht um die Luft darunter, die ueber ihm freigehalten wird.
+      await g.moveTo(Offset(150, 100 + anker + WeekDayColumn.fingerLuft));
       await t.pump(const Duration(milliseconds: 300));
 
       // 100 px unter 8:00 sind 9:40, auf 30 Minuten gerastet 9:30.

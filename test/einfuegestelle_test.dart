@@ -97,7 +97,7 @@ void main() {
     return abgelegt;
   }
 
-  /// Packt den Griff und zieht so, dass die obere Kante des Gezogenen auf
+  /// Packt den Griff und zieht so, dass die Einfuegestelle auf
   /// `minutenAb8` liegt.
   ///
   /// Die 300 ms am Ende sind die Schonzeit: ein To-do aus der Leiste gehoert
@@ -112,7 +112,10 @@ void main() {
     final anker = kasten.center.dy - kasten.top;
     final g = await t.startGesture(kasten.center);
     await t.pump(const Duration(milliseconds: 600));
-    await g.moveTo(Offset(150, minutenAb8 + anker));
+    // Dazu die Luft ueber dem Finger: die Stelle liegt um
+    // `fingerLuft` hoeher als gezogen wird, der Finger also tiefer.
+    await g.moveTo(
+        Offset(150, minutenAb8 + anker + WeekDayColumn.fingerLuft));
     await t.pump(const Duration(milliseconds: 300));
     return g;
   }
@@ -211,7 +214,7 @@ void main() {
       final griff = t.getCenter(find.byKey(const Key('griff')));
       final g = await t.startGesture(griff);
       await t.pump(const Duration(milliseconds: 600));
-      await g.moveTo(const Offset(26, 180));
+      await g.moveTo(const Offset(26, 180 + WeekDayColumn.fingerLuft));
       await t.pump(const Duration(milliseconds: 300));
 
       expect(find.descendant(of: find.byKey(stelle), matching: find.text('10:30')),
@@ -349,7 +352,7 @@ void main() {
 
       final g = await t.startGesture(griff);
       await t.pump(const Duration(milliseconds: 600));
-      await g.moveTo(Offset(150, 200 + anker));
+      await g.moveTo(Offset(150, 200 + anker + WeekDayColumn.fingerLuft));
       await t.pump(const Duration(milliseconds: 100));
 
       expect(find.byKey(stelle), findsOneWidget,
