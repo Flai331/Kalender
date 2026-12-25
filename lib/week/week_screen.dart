@@ -991,6 +991,28 @@ class WeekScreenState extends State<WeekScreen>
         await TodoStatusDialog.show(context: context, todo: todo);
     if (result == null || !mounted) return;
 
+    // Verschieben steht mit seiner Zahl im Ergebnis ('shift:10'), nicht als
+    // eigenes Wort - die drei Knoepfe und die eigene Zahl sind sonst
+    // derselbe Fall. Mit Rueckgaengig: ein kleiner Knopf ist schnell
+    // danebengedrueckt.
+    final minuten = TodoLauf.minutenAus(result);
+    if (minuten != null) {
+      final vorher = todo;
+      await TodoLauf.verschieben(todo, minuten);
+      if (!mounted) return;
+      final wohin = minuten > 0 ? '$minuten Min. später' : 'auf '
+          '${-minuten} Min. früher';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('${todo.title} $wohin'),
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Rückgängig',
+          onPressed: () => TodoLauf.zurueck(vorher),
+        ),
+      ));
+      return;
+    }
+
     final now = DateTime.now();
     Todo updated;
 

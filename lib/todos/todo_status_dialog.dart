@@ -123,6 +123,29 @@ class _TodoStatusDialogState extends State<TodoStatusDialog> {
                         onChanged: (val) => _toggleSubTask(s.id, val ?? false),
                       )),
                 ],
+                if (widget.todo.isScheduled) ...[
+                  const SizedBox(height: 12),
+                  const Divider(color: AppColors.divider),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Verschieben um',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final m in _schnell)
+                        _MiniChip(
+                          label: '+$m',
+                          onTap: () => Navigator.pop(context, 'shift:$m'),
+                        ),
+                      _MiniChip(label: '… Min', onTap: _eigeneZahl),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 16),
                 const Divider(color: AppColors.divider),
                 const SizedBox(height: 8),
@@ -152,6 +175,67 @@ class _TodoStatusDialogState extends State<TodoStatusDialog> {
       return '$start – $end  ·  ${widget.todo.estimatedMinutes} Min';
     }
     return '${widget.todo.estimatedMinutes} Min geplant';
+  }
+
+  /// Die drei Knoepfe, die ohne Nachfrage verschieben.
+  static const _schnell = [5, 10, 15];
+
+  /// Fragt nach einer eigenen Zahl und verschiebt darum.
+  ///
+  /// Minus zieht vor — wer frueher anfangen will, tippt -10. Null und
+  /// Unsinn tun nichts, statt den Dialog zu schliessen.
+  /// Das Eingabefeld fuer die eigene Zahl.
+  ///
+  /// Als Feld und nicht oertlich in [_eigeneZahl]: das Blatt geht mit einer
+  /// kurzen Bewegung zu, und solange die laeuft, haengt das TextField noch
+  /// an seinem Regler. Ein dispose direkt nach dem showDialog wirft dann
+  /// "was used after being disposed".
+  final _eigene = TextEditingController();
+
+  @override
+  void dispose() {
+    _eigene.dispose();
+    super.dispose();
+  }
+
+  Future<void> _eigeneZahl() async {
+    _eigene.clear();
+    final wert = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Um wie viele Minuten?',
+            style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
+        content: TextField(
+          controller: _eigene,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(signed: true),
+          style: const TextStyle(color: AppColors.textPrimary),
+          decoration: const InputDecoration(
+            hintText: 'z. B. 20 — mit Minus davor zieht es vor',
+            hintStyle:
+                TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          ),
+          onSubmitted: (t) => Navigator.pop(ctx, int.tryParse(t.trim())),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Abbrechen',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(ctx, int.tryParse(_eigene.text.trim())),
+            child: const Text('Verschieben',
+                style: TextStyle(color: AppColors.primary)),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || wert == null || wert == 0) return;
+    if (!context.mounted) return;
+    Navigator.pop(context, 'shift:$wert');
   }
 
   List<Widget> _buildActions(BuildContext context) {
@@ -220,6 +304,40 @@ class _TodoStatusDialogState extends State<TodoStatusDialog> {
     ));
 
     return actions;
+  }
+}
+
+/// Ein kleiner Knopf ohne Sinnbild — fuer die Verschiebe-Zahlen.
+///
+/// Die grossen Knoepfe mit Sinnbild passen zu viert nicht nebeneinander,
+/// auch nicht auf dem schmaleren Pixel.
+class _MiniChip extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _MiniChip({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.primary.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(20),
+          border:
+              Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+              color: AppColors.primary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
   }
 }
 

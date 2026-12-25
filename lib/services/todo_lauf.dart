@@ -115,12 +115,64 @@ class TodoLauf {
     await WidgetService.aktualisieren();
   }
 
+  /// Um wie viele Minuten der Dialog verschieben will - null, wenn es
+  /// gar keine Verschiebung war.
+  ///
+  /// Als Wort statt als eigener Rueckgabewert, weil der Dialog nur eine
+  /// Zeichenkette zurueckgibt. Negativ zieht vor.
+  static int? minutenAus(String? ergebnis) {
+    if (ergebnis == null || !ergebnis.startsWith('shift:')) return null;
+    return int.tryParse(ergebnis.substring(6));
+  }
+
+  /// Das To-do um [minuten] spaeter (oder frueher). Reine Rechnung.
+  ///
+  /// Gerechnet wird in Minuten auf ein DateTime: das traegt den
+  /// Tageswechsel von selbst mit, und in der Nacht der Zeitumstellung
+  /// traefe eine addierte Dauer die falsche Uhrzeit. Was nicht eingeplant
+  /// ist, bleibt wie es ist - es gibt keine Zeit, die sich verschieben
+  /// liesse.
+  static Todo verschoben(Todo t, int minuten) {
+    final tag = t.scheduledDate;
+    final std = t.scheduledStartHour;
+    if (tag == null || std == null) return t;
+    final neu = DateTime(tag.year, tag.month, tag.day, std,
+        (t.scheduledStartMinute ?? 0) + minuten);
+    return t.copyWith(
+      scheduledDate: DateTime(neu.year, neu.month, neu.day),
+      scheduledStartHour: neu.hour,
+      scheduledStartMinute: neu.minute,
+    );
+  }
+
+  /// Verschiebt und speichert.
+  static Future<void> verschieben(Todo t, int minuten) async {
+    final neu = verschoben(t, minuten);
+    if (identical(neu, t)) return;
+    await LocalService.saveTodo(neu);
+    await _nachziehen();
+  }
+
+  /// Nimmt eine Verschiebung zurueck.
+  ///
+  /// Nicht einfach LocalService.saveTodo: sonst stuende auf dem
+  /// Sperrbildschirm und im Widget weiter die neue Zeit.
+  static Future<void> zurueck(Todo vorher) async {
+    await LocalService.saveTodo(vorher);
+    await _nachziehen();
+  }
+
   /// Was der Status-Dialog zurueckgibt, auf das To-do angewendet.
   ///
   /// `true`, wenn es eine Lauf-Aktion war und sie erledigt ist. `edit`,
   /// `delete` und `unschedule` gehoeren nicht hierher: die braucht jeder
   /// Bildschirm anders.
   static Future<bool> ausDialog(String? ergebnis, Todo t) async {
+    final minuten = minutenAus(ergebnis);
+    if (minuten != null) {
+      await verschieben(t, minuten);
+      return true;
+    }
     final aktion = switch (ergebnis) {
       'start' => Lauf.start,
       'pause' => Lauf.pause,

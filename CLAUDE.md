@@ -1360,6 +1360,32 @@ und die Meldung danach die neuen Knöpfe trägt; zwei prüfen an zwei
 gleichzeitig anstehenden To-dos, dass das nächste oben steht und aufgeklappt
 ist — auch nachdem das spätere angefangen wurde.
 
+### To-dos um ein paar Minuten verschieben
+
+Im Status-Dialog eines **eingeplanten** To-dos steht über den übrigen
+Knöpfen die Zeile „Verschieben um" mit `+5`, `+10`, `+15` und „… Min".
+
+- Der Dialog gibt eine Zeichenkette zurück, also kommt die Zahl darin mit:
+  `shift:10`. `TodoLauf.minutenAus()` liest sie heraus, `verschoben()`
+  rechnet (reine Funktion, deshalb leicht zu prüfen), `verschieben()`
+  speichert und zieht Sperrbildschirm, Übersicht und Widget nach
+- Gerechnet wird in Minuten auf ein `DateTime` — der Tageswechsel kommt
+  dadurch von selbst mit (23:55 + 10 Min = morgen 00:05)
+- Minus zieht vor. Die drei Knöpfe schieben nach hinten, in „… Min" darf
+  eine Zahl mit Minus davor stehen
+- Mit „Rückgängig" in der Schnellmeldung — ein kleiner Knopf ist schnell
+  danebengedrückt. Das Rückgängig geht über `TodoLauf.zurueck()`, nicht über
+  `LocalService.saveTodo`: sonst stünde auf dem Sperrbildschirm weiter die
+  neue Zeit
+- Der Zustand bleibt, was er war: Verschieben ist kein Anfangen und kein
+  Abhaken
+- **Fallstrick:** Der Regler des Eingabefelds ist ein Feld des States, nicht
+  örtlich in der Methode. Das Blatt geht mit einer kurzen Bewegung zu, und
+  solange die läuft, hängt das `TextField` noch daran — ein `dispose`
+  direkt nach dem `showDialog` wirft „was used after being disposed"
+
+Tests: `test/todo_verschieben_test.dart` (12).
+
 ### Übersicht auf dem Sperrbildschirm (`services/sperr_uebersicht.dart`)
 
 Was als Nächstes ansteht — Termine **und** eingeplante To-dos in einer Reihe,
