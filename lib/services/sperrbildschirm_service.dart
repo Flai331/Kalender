@@ -32,6 +32,14 @@ class SperrbildschirmService {
   /// verschobenen To-do fuer immer auf dem Sperrbildschirm stehen.
   static const _prefGezeigt = 'todo_sperr_meldungen';
 
+  /// Welche Meldung zuletzt die obere war.
+  ///
+  /// Noetig, weil Android den **Kanal** einer Meldung, die schon steht, bei
+  /// einer Aktualisierung nicht zuverlaessig wechselt: aus der oberen wird
+  /// eine untere, indem die alte erst weggenommen und dann neu gestellt
+  /// wird. Ohne das bliebe das, was einmal oben stand, fuer immer oben.
+  static const _prefOben = 'todo_sperr_oben';
+
   /// Wie lange eine Meldung nach dem geplanten Ende noch stehen bleibt.
   ///
   /// Etwas Nachlauf, weil man selten auf die Minute fertig ist — aber nicht
@@ -43,6 +51,13 @@ class SperrbildschirmService {
   static const _horizont = Duration(days: 7);
 
   static const _kanalId = 'todo_sperre';
+
+  /// Eigener Kanal fuer das, was als naechstes dran ist.
+  ///
+  /// Die Stufe gehoert bei Android zum Kanal, nicht zur einzelnen Meldung.
+  /// Zwei Stufen brauchen also zwei Kanaele — und genau daran haengt, dass
+  /// das naechste To-do oben steht und die uebrigen darunter.
+  static const _kanalIdNaechst = 'todo_sperre_naechst';
 
   /// Die eingestellte Vorlaufzeit in Stunden.
   static Future<int> stunden() async {
@@ -72,6 +87,9 @@ class SperrbildschirmService {
   static DateTime _plusMinuten(DateTime t, int minuten) =>
       DateTime(t.year, t.month, t.day, t.hour, t.minute + minuten);
 
+  static bool _laeuft(Todo t) =>
+      t.status == TodoStatus.started || t.status == TodoStatus.paused;
+
   /// Welche To-dos jetzt auf den Sperrbildschirm gehoeren.
   ///
   /// Reine Rechnung, damit sie sich pruefen laesst. Drei Regeln:
@@ -98,7 +116,13 @@ class SperrbildschirmService {
       out.add(t);
     }
 
+    // Die Reihenfolge ist die der To-dos selbst: was laeuft, steht vorn —
+    // das ist das, woran man gerade sitzt — dann der Rest nach Anfangszeit.
+    // Der erste aus dieser Liste ist "am naechsten dran" und bekommt die
+    // aufgeklappte Meldung.
     out.sort((a, b) {
+      final ra = _laeuft(a) ? 0 : 1, rb = _laeuft(b) ? 0 : 1;
+      if (ra != rb) return ra - rb;
       final sa = beginn(a), sb = beginn(b);
       if (sa == null || sb == null) return sa == null ? 1 : -1;
       return sa.compareTo(sb);
@@ -169,6 +193,21 @@ class SperrbildschirmService {
     }
   }
 
+  /// Woher die Reihenfolge auf dem Sperrbildschirm kommt.
+  ///
+  /// Android sortiert innerhalb einer Stufe nach `when`, und zwar das
+  /// **neueste** zuerst. Gewollt ist das Gegenteil: was als naechstes
+  /// ansteht, soll oben stehen. Also wird die Anfangszeit umgedreht — je
+  /// frueher der Anfang, desto groesser die Zahl. Angezeigt wird sie nicht
+  /// (`showWhen: false`), sie ordnet nur.
+  static final int _wendepunkt = DateTime(2100).millisecondsSinceEpoch;
+
+  static int reihung(Todo t) {
+    final start = beginn(t);
+    if (start == null) return 0;
+    return _wendepunkt - start.millisecondsSinceEpoch;
+  }
+
   /// Die Angaben fuer Android.
   ///
   /// Leise und ohne Klingeln: das ist keine Erinnerung, sondern eine
@@ -176,16 +215,25 @@ class SperrbildschirmService {
   /// dem **gesperrten** Bildschirm ueberhaupt lesbar wird; ohne das steht
   /// dort nur, dass es eine Meldung gibt. `ongoing` nur, solange wirklich
   /// etwas laeuft — was bloss ansteht, darf man wegwischen.
-  static AndroidNotificationDetails angaben(Todo t) {
-    final laeuft =
-        t.status == TodoStatus.started || t.status == TodoStatus.paused;
+  /// [naechstes] ist das, was als naechstes dran ist: es bekommt einen
+  /// **eigenen Kanal** mit normaler Stufe und einen aufklappbaren Text.
+  /// Beides zusammen macht den Unterschied: Android stellt leise Meldungen
+  /// (`Importance.low`) ab Android 12 in einen eigenen Abschnitt *unter* die
+  /// uebrigen, und nur ein aufgeklappter Eintrag zeigt seine Knoepfe, ohne
+  /// dass man ihn erst auseinanderzieht. Die anderen stehen darunter, in der
+  /// Reihenfolge ihrer Anfangszeit.
+  static AndroidNotificationDetails angaben(Todo t,
+      {bool naechstes = false}) {
+    final laeuft = _laeuft(t);
     return AndroidNotificationDetails(
-      _kanalId,
-      'To-dos steuern',
+      naechstes ? _kanalIdNaechst : _kanalId,
+      naechstes ? 'Naechstes To-do' : 'Weitere anstehende To-dos',
       channelDescription:
           'Anstehende To-dos auf dem Sperrbildschirm starten und beenden.',
-      importance: Importance.low,
-      priority: Priority.low,
+      importance: naechstes ? Importance.defaultImportance : Importance.low,
+      priority: naechstes ? Priority.defaultPriority : Priority.low,
+      // Auch das naechste bleibt still: der Hinweis vorher ist eine andere
+      // Meldung, diese hier ist nur zum Druecken da.
       playSound: false,
       enableVibration: false,
       onlyAlertOnce: true,
@@ -193,6 +241,10 @@ class SperrbildschirmService {
       autoCancel: false,
       visibility: NotificationVisibility.public,
       category: AndroidNotificationCategory.progress,
+      when: reihung(t),
+      showWhen: false,
+      styleInformation:
+          naechstes ? BigTextStyleInformation(text(t)) : null,
       actions: [
         for (final a in TodoLauf.knoepfe(t))
           AndroidNotificationAction(
@@ -230,14 +282,38 @@ class SperrbildschirmService {
         final zeit = jetzt ?? DateTime.now();
         final todos = await LocalService.getAllTodos();
 
-        for (final t in anstehende(todos, zeit, std)) {
+        final dran = anstehende(todos, zeit, std);
+        // Wechselt die obere Meldung, muessen beide Betroffenen einmal weg:
+        // die alte obere, die nach unten rutscht, und die neue obere, die
+        // bisher unten stand. Ein Kanalwechsel an Ort und Stelle greift
+        // nicht.
+        final obenNeu = dran.isEmpty ? null : meldungsId(dran.first.id);
+        final obenAlt = prefs.getInt(_prefOben);
+        if (obenAlt != obenNeu) {
+          final bleiben = dran.map((t) => meldungsId(t.id)).toSet();
+          for (final id in [obenAlt, obenNeu]) {
+            // Nur fuer die, die gleich wieder gestellt werden. Was ganz
+            // wegfaellt, nimmt weiter unten ohnehin seinen Abschied.
+            if (id != null && alt.contains(id) && bleiben.contains(id)) {
+              await ReminderService.cancel(id);
+            }
+          }
+        }
+        if (obenNeu == null) {
+          await prefs.remove(_prefOben);
+        } else {
+          await prefs.setInt(_prefOben, obenNeu);
+        }
+
+        for (var i = 0; i < dran.length; i++) {
+          final t = dran[i];
           final id = meldungsId(t.id);
           try {
             await ReminderService.zeigen(
               id: id,
               title: t.title,
               body: text(t),
-              android: angaben(t),
+              android: angaben(t, naechstes: i == 0),
               payload: nutzlast(t.id),
             );
             neu.add(id);
@@ -299,16 +375,12 @@ class SperrbildschirmService {
       }
       if (aktion == Lauf.fertig) {
         await ReminderService.cancel(meldungsId(todoId));
-        return;
       }
-      // Dieselbe Kennung, neue Knoepfe: aus „Start" wird „Pause".
-      await ReminderService.zeigen(
-        id: meldungsId(todoId),
-        title: neu.title,
-        body: text(neu),
-        android: angaben(neu),
-        payload: nutzlast(todoId),
-      );
+      // Und dann alles neu zeichnen, nicht nur diese eine Meldung: aus
+      // Start wird Pause, und was gerade angefangen hat, rueckt dabei nach
+      // oben und klappt auf. Wer nur die eine Meldung ersetzt, haette zwei
+      // aufgeklappte oder gar keine.
+      await aktualisieren();
     } catch (e) {
       FeedbackService.log('Knopf "$aktionsId" nicht ausfuehrbar: $e');
     }

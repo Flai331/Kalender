@@ -1246,6 +1246,28 @@ Einstellungen (`todo_sperr_stunden`, Vorgabe 2, `0` = aus).
 - **Welche Knöpfe** (`TodoLauf.knoepfe`): offen → *Start*, *Fertig*; läuft →
   *Pause*, *Fertig*; pausiert → *Weiter*, *Fertig*. Höchstens zwei, mehr zeigt
   Android auf dem Sperrbildschirm nicht verlässlich
+- **Die Reihenfolge und das Aufklappen.** Vorn steht, was läuft oder
+  pausiert — das ist das, woran man gerade sitzt —, dann der Rest nach
+  Anfangszeit. Der erste bekommt einen **eigenen Kanal**
+  (`todo_sperre_naechst`, normale Stufe) und `BigTextStyleInformation`; die
+  übrigen bleiben leise (`Importance.low`). Beides zusammen macht den
+  Unterschied: leise Meldungen stellt Android ab Android 12 in einen eigenen
+  Abschnitt *unter* die übrigen, und nur ein aufgeklappter Eintrag zeigt
+  seine Knöpfe, ohne dass man ihn erst auseinanderzieht
+- **`when` ordnet, zeigt aber nichts** (`reihung()`): Android sortiert
+  innerhalb einer Stufe das **neueste** `when` nach oben, gewollt ist das
+  früheste. Also wird die Anfangszeit umgedreht (`_wendepunkt - Anfang`) und
+  mit `showWhen: false` versteckt. Ein `sortKey` wäre das Richtige, den gibt
+  das Plugin aber nicht heraus
+- **Ein Kanalwechsel greift nicht an Ort und Stelle.** Wird aus der oberen
+  Meldung eine untere, muss sie erst weg und dann neu gestellt werden —
+  Android übernimmt den neuen Kanal bei einer Aktualisierung nicht. Welche
+  die obere war, steht in `todo_sperr_oben`; abgesagt werden nur die beiden
+  Betroffenen, und nur wenn sie gleich wieder gestellt werden
+- Nach einem Knopfdruck zeichnet `behandeln()` **alles** neu
+  (`aktualisieren()`), nicht nur die eine Meldung: was gerade angefangen hat,
+  rückt dabei nach oben und klappt auf. Wer nur eine ersetzt, hätte zwei
+  aufgeklappte oder gar keine
 - **`visibility: public` ist der Punkt**, an dem der Text im **gesperrten**
   Zustand überhaupt lesbar wird. Ohne das stehen dort nur Knöpfe ohne
   Zusammenhang. Der Preis: der Titel des To-dos ist lesbar, ohne das Handy zu
@@ -1294,9 +1316,11 @@ einmal gefragt wird (bei `showsUserInterface: true`); getrennt von `onTap`,
 weil ein Tipp auf die Meldung die App öffnen soll und ein Druck auf „Pause"
 gerade nicht.
 
-Tests: `test/sperrbildschirm_test.dart` (29) — Fenster, Wecker, Knöpfe,
+Tests: `test/sperrbildschirm_test.dart` (34) — Fenster, Wecker, Knöpfe,
 Zustandswechsel, und dass ein Knopfdruck wirklich in die Datenbank schreibt
-und die Meldung danach die neuen Knöpfe trägt.
+und die Meldung danach die neuen Knöpfe trägt; zwei prüfen an zwei
+gleichzeitig anstehenden To-dos, dass das nächste oben steht und aufgeklappt
+ist — auch nachdem das spätere angefangen wurde.
 
 ### Weckgenau stellen
 

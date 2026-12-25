@@ -301,7 +301,9 @@ void main() {
           reason: 'sonst verbirgt Android den Inhalt im gesperrten Zustand');
       expect(angaben['ongoing'], isTrue,
           reason: 'was laeuft, soll man nicht aus Versehen wegwischen');
-      expect(angaben['channelId'], 'todo_sperre');
+      // Es ist das einzige und damit das naechste: eigener Kanal,
+      // aufgeklappt.
+      expect(angaben['channelId'], 'todo_sperre_naechst');
     });
 
     test('Fertig nimmt die Meldung weg', () async {
@@ -421,5 +423,165 @@ void main() {
     ReminderService.onAktion = (a, p) {};
     expect(ReminderService.onAktion, isNotNull);
     ReminderService.onAktion = null;
+  });
+
+  group('Reihenfolge und Aufklappen', () {
+    test('was laeuft steht vorn, dann nach Anfangszeit', () {
+      final dran = SperrbildschirmService.anstehende([
+        todo(id: 'um10', tag: DateTime(2026, 11, 23), stunde: 10),
+        todo(
+            id: 'laeuft',
+            tag: DateTime(2026, 11, 23),
+            stunde: 10,
+            minute: 30,
+            status: TodoStatus.started,
+            begonnen: jetzt),
+        todo(id: 'um0915', tag: DateTime(2026, 11, 23), stunde: 9,
+            minute: 15),
+      ], jetzt, 2);
+      expect(dran.map((t) => t.id), ['laeuft', 'um0915', 'um10'],
+          reason: 'woran man sitzt, ist am naechsten dran');
+    });
+
+    test('die Reihung dreht die Anfangszeit um', () {
+      // Android sortiert das neueste `when` nach oben — gewollt ist das
+      // frueheste.
+      final frueh =
+          SperrbildschirmService.reihung(todo(tag: DateTime(2026, 11, 23),
+              stunde: 9));
+      final spaet =
+          SperrbildschirmService.reihung(todo(tag: DateTime(2026, 11, 23),
+              stunde: 17));
+      expect(frueh, greaterThan(spaet));
+      expect(SperrbildschirmService.reihung(todo()), 0);
+    });
+
+    test('nur das naechste bekommt den eigenen Kanal und den Aufklapptext',
+        () {
+      final t = todo(tag: DateTime(2026, 11, 23), stunde: 10);
+      final oben = SperrbildschirmService.angaben(t, naechstes: true);
+      final darunter = SperrbildschirmService.angaben(t);
+
+      expect(oben.channelId, 'todo_sperre_naechst');
+      expect(oben.importance, Importance.defaultImportance,
+          reason: 'leise Meldungen stehen ab Android 12 in einem eigenen '
+              'Abschnitt darunter');
+      expect(oben.styleInformation, isA<BigTextStyleInformation>());
+      // Still bleibt auch das naechste: es ist eine Schaltflaeche, keine
+      // Erinnerung.
+      expect(oben.playSound, isFalse);
+
+      expect(darunter.channelId, 'todo_sperre');
+      expect(darunter.importance, Importance.low);
+      expect(darunter.styleInformation, isNull);
+    });
+  });
+
+  group('Mehrere auf einmal', () {
+    late AppDatabase db;
+    final gezeigt = <MethodCall>[];
+
+    List<Map> shows() => gezeigt
+        .where((c) => c.method == 'show')
+        .map((c) => c.arguments as Map)
+        .toList();
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      db = AppDatabase.forTesting(NativeDatabase.memory());
+      await LocalService.init(db);
+      gezeigt.clear();
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+              const MethodChannel('dexterous.com/flutter/local_notifications'),
+              (call) async {
+        gezeigt.add(call);
+        return null;
+      });
+    });
+
+    tearDown(() async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+              const MethodChannel('dexterous.com/flutter/local_notifications'),
+              null);
+      await db.close();
+    });
+
+    /// Zwei To-dos, die beide in der naechsten Stunde anstehen.
+    Future<void> zwei() async {
+      final jetzt = DateTime.now();
+      final frueh = jetzt.add(const Duration(minutes: 20));
+      final spaet = jetzt.add(const Duration(minutes: 50));
+      await LocalService.saveTodo(todo(
+          id: 'frueh',
+          titel: 'Zuerst',
+          tag: frueh,
+          stunde: frueh.hour,
+          minute: frueh.minute));
+      await LocalService.saveTodo(todo(
+          id: 'spaet',
+          titel: 'Danach',
+          tag: spaet,
+          stunde: spaet.hour,
+          minute: spaet.minute));
+    }
+
+    test('das naechste steht oben und ist aufgeklappt, das andere nicht',
+        () async {
+      await zwei();
+      await SperrbildschirmService.aktualisieren();
+
+      final alle = shows();
+      expect(alle, hasLength(2));
+      expect(alle[0]['title'], 'Zuerst');
+      final ersteAngaben = alle[0]['platformSpecifics'] as Map;
+      final zweiteAngaben = alle[1]['platformSpecifics'] as Map;
+      expect(ersteAngaben['channelId'], 'todo_sperre_naechst');
+      expect(ersteAngaben['style'], AndroidNotificationStyle.bigText.index,
+          reason: 'aufklappbar, damit die Knoepfe gleich dastehen');
+      expect(zweiteAngaben['channelId'], 'todo_sperre');
+      expect(zweiteAngaben['style'], AndroidNotificationStyle.defaultStyle
+          .index);
+      expect(ersteAngaben['when'], greaterThan(zweiteAngaben['when'] as int),
+          reason: 'das frueheste muss das groesste `when` haben, weil '
+              'Android das neueste nach oben sortiert');
+      expect(ersteAngaben['showWhen'], isFalse,
+          reason: 'die Zahl ordnet nur, sie ist keine Uhrzeit');
+    });
+
+    test('wer angefangen wird, rueckt nach oben', () async {
+      await zwei();
+      await SperrbildschirmService.aktualisieren();
+      gezeigt.clear();
+
+      // Das spaetere To-do starten: jetzt ist es das, woran man sitzt.
+      await SperrbildschirmService.behandeln(
+          'todo_start', SperrbildschirmService.nutzlast('spaet'));
+
+      final alle = shows();
+      expect(alle, hasLength(2), reason: 'beide neu gezeichnet');
+      expect(alle[0]['title'], 'Danach');
+      expect((alle[0]['platformSpecifics'] as Map)['channelId'],
+          'todo_sperre_naechst');
+      expect((alle[1]['platformSpecifics'] as Map)['channelId'],
+          'todo_sperre',
+          reason: 'das frueher geplante steht jetzt darunter');
+
+      // Beide mussten dafuer einmal weg: Android wechselt den Kanal einer
+      // stehenden Meldung nicht.
+      final weg = gezeigt
+          .where((c) => c.method == 'cancel')
+          .map((c) => (c.arguments as Map)['id'])
+          .toSet();
+      expect(
+          weg,
+          {
+            SperrbildschirmService.meldungsId('frueh'),
+            SperrbildschirmService.meldungsId('spaet'),
+          },
+          reason: 'die alte obere und die neue obere');
+    });
   });
 }
