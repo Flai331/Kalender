@@ -1018,10 +1018,10 @@ class WeekScreenState extends State<WeekScreen>
           MaterialPageRoute(builder: (_) => TodoEditScreen(todo: todo)),
         );
       case 'delete':
-        await LocalService.deleteTodo(todo.id);
-        // Sonst meldet sich die App noch fuers Losfahren zu einem To-do,
-        // das es nicht mehr gibt.
-        await DepartureReminderService.cancelFor(todo.id);
+        // Mitsamt seinen Meldungen: sonst stuende es noch auf dem
+        // Sperrbildschirm und meldete sich zum Losfahren, obwohl es das
+        // To-do nicht mehr gibt.
+        await TodoLauf.loeschen(todo.id);
     }
   }
 

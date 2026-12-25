@@ -8,6 +8,7 @@ import '../widgets/category_picker.dart';
 import '../models/todo.dart';
 import '../models/calendar_event.dart';
 import '../services/departure_reminder_service.dart';
+import '../services/todo_lauf.dart';
 import '../services/fahrtplaner.dart';
 import '../services/ics_service.dart';
 import '../services/listen_service.dart';
@@ -238,8 +239,7 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
       ok = await guardedAction(
         context,
         () async {
-          await LocalService.deleteTodo(widget.todo!.id);
-          await DepartureReminderService.cancelFor(widget.todo!.id);
+          await TodoLauf.loeschen(widget.todo!.id);
         },
         offlineMessage: 'Kein Internet – konnte nicht gelöscht werden. '
             'Bitte später erneut versuchen.',

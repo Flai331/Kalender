@@ -307,15 +307,29 @@ void main() {
     });
 
     test('Fertig nimmt die Meldung weg', () async {
+      // Erst steht sie wirklich da — sonst gaebe es nichts wegzunehmen.
+      final start = DateTime.now().add(const Duration(minutes: 10));
       await LocalService.saveTodo(todo(
-          tag: DateTime(2026, 11, 23), stunde: 10,
-          status: TodoStatus.started, begonnen: jetzt));
+          tag: start,
+          stunde: start.hour,
+          minute: start.minute,
+          status: TodoStatus.started,
+          begonnen: DateTime.now()));
+      await SperrbildschirmService.aktualisieren();
+      expect(gezeigt.where((c) => c.method == 'show'), hasLength(1));
+
+      gezeigt.clear();
       await SperrbildschirmService.behandeln(
           'todo_fertig', SperrbildschirmService.nutzlast('t1'));
 
       expect((await LocalService.getTodoById('t1'))?.status, TodoStatus.done);
-      expect(gezeigt.where((c) => c.method == 'cancel'), hasLength(1));
-      expect(gezeigt.where((c) => c.method == 'show'), isEmpty);
+      expect(
+          gezeigt
+              .where((c) => c.method == 'cancel')
+              .map((c) => (c.arguments as Map)['id']),
+          contains(SperrbildschirmService.meldungsId('t1')));
+      expect(gezeigt.where((c) => c.method == 'show'), isEmpty,
+          reason: 'ein abgehaktes To-do steht nicht mehr dort');
     });
 
     test('ein Knopf, der nicht mehr passt, raeumt nur auf', () async {
@@ -349,6 +363,56 @@ void main() {
       await SperrbildschirmService.behandeln(
           'todo_start', SperrbildschirmService.nutzlast('weg'));
       expect(gezeigt.where((c) => c.method == 'cancel'), hasLength(1));
+    });
+
+    test('aus der App gedrueckt zeigt der Sperrbildschirm dasselbe',
+        () async {
+      // Derselbe Weg, nur andersherum: wer im Dialog auf Start drueckt,
+      // soll auf dem Sperrbildschirm "Pause" vorfinden.
+      final start = DateTime.now().add(const Duration(minutes: 20));
+      await LocalService.saveTodo(todo(
+          tag: start, stunde: start.hour, minute: start.minute));
+      expect(await TodoLauf.ausDialog('start',
+          (await LocalService.getTodoById('t1'))!), isTrue);
+
+      final zeigen =
+          gezeigt.where((c) => c.method == 'show').toList();
+      expect(zeigen, hasLength(1));
+      final knoepfe = (((zeigen.single.arguments as Map)['platformSpecifics']
+              as Map)['actions'] as List)
+          .map((a) => (a as Map)['id']);
+      expect(knoepfe, ['todo_pause', 'todo_fertig']);
+    });
+
+    test('der Dialog kennt auch Antworten, die nicht hierher gehoeren',
+        () async {
+      await LocalService.saveTodo(todo());
+      final t = (await LocalService.getTodoById('t1'))!;
+      expect(await TodoLauf.ausDialog('edit', t), isFalse);
+      expect(await TodoLauf.ausDialog('delete', t), isFalse);
+      expect(await TodoLauf.ausDialog(null, t), isFalse);
+      expect((await LocalService.getTodoById('t1'))?.status,
+          TodoStatus.pending);
+    });
+
+    test('ein geloeschtes To-do nimmt seine Meldung mit — von ueberall',
+        () async {
+      final start = DateTime.now().add(const Duration(minutes: 20));
+      await LocalService.saveTodo(todo(
+          tag: start, stunde: start.hour, minute: start.minute));
+      await SperrbildschirmService.aktualisieren();
+      expect(gezeigt.where((c) => c.method == 'show'), hasLength(1));
+
+      gezeigt.clear();
+      await TodoLauf.loeschen('t1');
+
+      expect(await LocalService.getTodoById('t1'), isNull);
+      expect(
+          gezeigt
+              .where((c) => c.method == 'cancel')
+              .map((c) => (c.arguments as Map)['id']),
+          contains(SperrbildschirmService.meldungsId('t1')),
+          reason: 'sonst bliebe es auf dem Sperrbildschirm stehen');
     });
 
     test('die Stundenzahl laesst sich einstellen', () async {

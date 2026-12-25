@@ -373,14 +373,11 @@ class SperrbildschirmService {
         await ReminderService.cancel(meldungsId(todoId));
         return;
       }
-      if (aktion == Lauf.fertig) {
-        await ReminderService.cancel(meldungsId(todoId));
-      }
-      // Und dann alles neu zeichnen, nicht nur diese eine Meldung: aus
-      // Start wird Pause, und was gerade angefangen hat, rueckt dabei nach
-      // oben und klappt auf. Wer nur die eine Meldung ersetzt, haette zwei
-      // aufgeklappte oder gar keine.
-      await aktualisieren();
+      // Neu gezeichnet wird alles, nicht nur diese eine Meldung — das
+      // besorgt [TodoLauf.anwenden] selbst, von hier aus wie aus der App.
+      // Aus "Start" wird dabei "Pause", was gerade angefangen hat, rueckt
+      // nach oben und klappt auf, und ein abgehaktes verschwindet. Wer nur
+      // die eine Meldung ersetzt, haette zwei aufgeklappte oder gar keine.
     } catch (e) {
       FeedbackService.log('Knopf "$aktionsId" nicht ausfuehrbar: $e');
     }

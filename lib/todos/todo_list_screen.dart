@@ -3,6 +3,7 @@ import '../app_colors.dart';
 import '../models/todo.dart';
 import '../services/listen_service.dart';
 import '../services/local_service.dart';
+import '../services/todo_lauf.dart';
 import 'listen_schublade.dart';
 import 'todo_card.dart';
 import 'todo_edit_screen.dart';
@@ -167,8 +168,17 @@ class _TodoListScreenState extends State<TodoListScreen> {
                 onTap: () async {
                   final result = await TodoStatusDialog.show(
                       context: context, todo: todo);
-                  if (result == 'delete') {
-                    await LocalService.deleteTodo(todo.id);
+                  // Start, Pause, Weiter und Fertig gingen hier bisher ins
+                  // Leere: der Dialog gab sie zurueck, dieser Bildschirm sah
+                  // nur nach 'delete' und 'edit'. Wer in der Liste auf
+                  // „Start" drueckte, bei dem passierte nichts.
+                  if (await TodoLauf.ausDialog(result, todo)) {
+                    _refreshStream();
+                  } else if (result == 'reopen') {
+                    await LocalService.saveTodo(todo.reopen());
+                    _refreshStream();
+                  } else if (result == 'delete') {
+                    await TodoLauf.loeschen(todo.id);
                     _refreshStream();
                   } else if (result == 'edit') {
                     if (!mounted) return;
@@ -181,7 +191,7 @@ class _TodoListScreenState extends State<TodoListScreen> {
                   }
                 },
                 onDelete: () async {
-                  await LocalService.deleteTodo(todo.id);
+                  await TodoLauf.loeschen(todo.id);
                   _refreshStream();
                 },
               );

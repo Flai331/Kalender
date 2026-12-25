@@ -1,6 +1,8 @@
 import '../models/calendar_event.dart';
 import '../models/todo.dart';
+import 'departure_reminder_service.dart';
 import 'local_service.dart';
+import 'sperrbildschirm_service.dart';
 import 'shift_service.dart';
 
 /// Was man mit einem eingeplanten To-do machen kann.
@@ -98,6 +100,36 @@ class TodoLauf {
         Lauf.fertig => lernzeit(t.markDone(jetzt)),
       };
 
+  /// Was der Status-Dialog zurueckgibt, auf das To-do angewendet.
+  ///
+  /// `true`, wenn es eine Lauf-Aktion war und sie erledigt ist. `edit`,
+  /// `delete` und `unschedule` gehoeren nicht hierher: die braucht jeder
+  /// Bildschirm anders.
+  static Future<bool> ausDialog(String? ergebnis, Todo t) async {
+    final aktion = switch (ergebnis) {
+      'start' => Lauf.start,
+      'pause' => Lauf.pause,
+      'resume' => Lauf.weiter,
+      'done' => Lauf.fertig,
+      _ => null,
+    };
+    if (aktion == null) return false;
+    await anwenden(t, aktion);
+    return true;
+  }
+
+  /// Ein To-do ganz weg — mit allem, was von ihm noch irgendwo steht.
+  ///
+  /// Nicht `LocalService.deleteTodo` allein: ein geloeschtes To-do liess
+  /// vorher seine Meldungen stehen. Der Wecker zum Losfahren wurde an einer
+  /// Stelle abgesagt und an zwei anderen nicht, und auf dem Sperrbildschirm
+  /// blieb es bis zum naechsten Durchgang einfach liegen.
+  static Future<void> loeschen(String todoId) async {
+    await LocalService.deleteTodo(todoId);
+    await DepartureReminderService.cancelFor(todoId);
+    await SperrbildschirmService.aktualisieren();
+  }
+
   /// Wendet die Aktion an und speichert.
   ///
   /// Gibt zurueck, um wie viele Minuten der Zeitplan dahinter verschoben
@@ -106,6 +138,11 @@ class TodoLauf {
   static Future<int> anwenden(Todo t, Lauf aktion, {DateTime? jetzt}) async {
     final zeit = jetzt ?? DateTime.now();
     await LocalService.saveTodo(naechster(t, aktion, zeit));
+    // Der Sperrbildschirm zeigt denselben Zustand: wer hier anfaengt,
+    // bekommt dort "Pause", und wer abhakt, sieht die Meldung gehen —
+    // egal, ob gerade der Dialog, der Haken im Block oder ein Knopf auf dem
+    // Sperrbildschirm gedrueckt wurde.
+    await SperrbildschirmService.aktualisieren();
     if (aktion != Lauf.fertig) return 0;
 
     // Mit dem **alten** To-do gerechnet: die Verschiebung ergibt sich aus

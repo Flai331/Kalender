@@ -1289,6 +1289,26 @@ Bildschirm, den der Sperrbildschirm nicht hat. Der Dialog benutzt jetzt
 dieselben Funktionen; zwei Rechnungen für dasselbe laufen sonst auseinander
 (die eine zählt Pausen mit, die andere nicht).
 
+#### Ein Stand, egal wer drückt
+
+`TodoLauf.anwenden()` ruft am Ende selbst `aktualisieren()`: wer im Dialog
+auf *Start* drückt, findet auf dem Sperrbildschirm *Pause* vor, und wer
+abhakt, sieht die Meldung gehen — gleich, ob der Dialog, der Haken im Block
+oder ein Knopf auf dem Sperrbildschirm gedrückt wurde. `behandeln()` zeichnet
+deshalb nicht selbst nach.
+
+**`TodoLauf.loeschen(id)` statt `LocalService.deleteTodo`.** Ein gelöschtes
+To-do ließ vorher seine Meldungen stehen: der Wecker zum Losfahren wurde an
+*einer* von drei Stellen abgesagt (`todo_edit_screen`), und auf dem
+Sperrbildschirm blieb es bis zum nächsten Durchgang liegen. Jetzt gehen alle
+drei Wege (Wochenansicht, Listenbildschirm, Bearbeiten) durch dieselbe
+Funktion, und die räumt beides mit weg.
+
+**Im Listenbildschirm gingen die Knöpfe ins Leere**: `TodoStatusDialog` gab
+*Start*, *Pause*, *Weiter* und *Fertig* zurück, `todo_list_screen` sah nur
+nach `'delete'` und `'edit'` — wer dort auf *Start* drückte, bei dem passierte
+nichts. `TodoLauf.ausDialog()` nimmt die vier jetzt an beiden Stellen ab.
+
 #### Der Knopfdruck läuft **immer** im Hintergrund
 
 **Der Fallstrick dieser Baustelle.** Knöpfe mit `showsUserInterface: false`
@@ -1316,7 +1336,7 @@ einmal gefragt wird (bei `showsUserInterface: true`); getrennt von `onTap`,
 weil ein Tipp auf die Meldung die App öffnen soll und ein Druck auf „Pause"
 gerade nicht.
 
-Tests: `test/sperrbildschirm_test.dart` (34) — Fenster, Wecker, Knöpfe,
+Tests: `test/sperrbildschirm_test.dart` (37) — Fenster, Wecker, Knöpfe,
 Zustandswechsel, und dass ein Knopfdruck wirklich in die Datenbank schreibt
 und die Meldung danach die neuen Knöpfe trägt; zwei prüfen an zwei
 gleichzeitig anstehenden To-dos, dass das nächste oben steht und aufgeklappt
