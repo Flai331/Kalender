@@ -12,6 +12,7 @@ import 'geraete_schreiber.dart';
 import 'ics_service.dart';
 import 'local_service.dart';
 import 'reminder_service.dart';
+import 'sperrbildschirm_service.dart';
 import 'travel_service.dart';
 
 /// Ein geplanter Hinweis: wann gemeldet wird, und worauf.
@@ -588,6 +589,12 @@ class DepartureReminderService {
       }
       await prefs.setStringList(
           _prefGeplant, neu.map((i) => i.toString()).toList());
+
+      // Und der Sperrbildschirm: dieselben To-dos, aber zum Anfassen statt
+      // zum Lesen. Haengt hier mit dran, weil dieser Durchgang nach jeder
+      // Aenderung an einem To-do ohnehin laeuft — ein eigener Ausloeser
+      // waere eine zweite Stelle, die man vergessen kann.
+      await SperrbildschirmService.aktualisieren();
     } catch (e) {
       FeedbackService.log('Abfahrt-Erinnerungen nicht planbar: $e');
     }

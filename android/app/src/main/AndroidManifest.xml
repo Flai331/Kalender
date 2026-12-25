@@ -112,6 +112,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- Knöpfe in Meldungen (Start, Pause, Fertig).
+
+             Derselbe Fallstrick wie oben, eine Stufe gemeiner: Knöpfe mit
+             showsUserInterface: false schickt das Plugin *immer* an diesen
+             Empfänger — auch wenn die App gerade offen ist. Steht er nicht
+             im Manifest, passiert beim Drücken gar nichts, ohne Fehler und
+             ohne Zeile im Protokoll. Er startet eine eigene Flutter-Maschine
+             und ruft dort meldungImHintergrund(). -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
+            android:exported="false" />
+
         <!-- workmanager für Hintergrund-Tasks -->
         <service
             android:name="androidx.work.impl.background.systemjob.SystemJobService"

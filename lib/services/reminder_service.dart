@@ -10,6 +10,7 @@ import '../models/reminder_urgency.dart';
 import '../models/series_reminder.dart';
 import 'feedback_service.dart';
 import 'ics_service.dart';
+import 'meldung_hintergrund.dart';
 import 'local_service.dart';
 
 /// Wie eine geplante Meldung beim Handy angekommen ist.
@@ -58,6 +59,14 @@ class ReminderService {
   /// Setzt main.dart, damit dieser Dienst keine Bildschirme kennen muss.
   static void Function(String? payload)? onTap;
 
+  /// Wird gerufen, wenn der Benutzer einen **Knopf** einer Meldung drueckt.
+  ///
+  /// Getrennt vom Antippen: ein Tipp auf die Meldung soll die App oeffnen,
+  /// ein Druck auf „Pause" gerade nicht. Android schickt dabei die Kennung
+  /// des Knopfes mit; ohne sie war ein Knopfdruck von einem Tipp nicht zu
+  /// unterscheiden und haette jedes Mal die App aufgerissen.
+  static void Function(String aktion, String? payload)? onAktion;
+
   static Future<void> initialize() async {
     tz.initializeTimeZones();
 
@@ -65,8 +74,19 @@ class ReminderService {
     const settings = InitializationSettings(android: android);
     await _notifications.initialize(
       settings,
-      onDidReceiveNotificationResponse: (antwort) =>
-          onTap?.call(antwort.payload),
+      onDidReceiveNotificationResponse: (antwort) {
+        final aktion = antwort.actionId;
+        if (aktion != null && aktion.isNotEmpty) {
+          onAktion?.call(aktion, antwort.payload);
+          return;
+        }
+        onTap?.call(antwort.payload);
+      },
+      // Fuer Knoepfe, waehrend die App gar nicht laeuft: Android startet
+      // dafuer eine eigene, nackte Flutter-Maschine und ruft genau diese
+      // Funktion. Sie muss oberste Ebene sein und `vm:entry-point` tragen,
+      // sonst wirft der Baumschnitt sie im Release-Build weg.
+      onDidReceiveBackgroundNotificationResponse: meldungImHintergrund,
     );
   }
 
@@ -378,6 +398,52 @@ class ReminderService {
       await versuch(AndroidScheduleMode.inexactAllowWhileIdle);
       return _zuletzt = Weckweise.ungenau;
     }
+  }
+
+  /// Zeigt eine Meldung **sofort**, mit selbst gebauten Angaben.
+  ///
+  /// Fuer den Sperrbildschirm: dort haengt an der Meldung kein Wecker,
+  /// sondern sie steht, solange das To-do ansteht. Eine zweite Meldung mit
+  /// derselben Kennung ersetzt die erste — so bekommt sie nach einem
+  /// Knopfdruck die passenden Knoepfe.
+  static Future<void> zeigen({
+    required int id,
+    required String title,
+    required String body,
+    required AndroidNotificationDetails android,
+    String? payload,
+  }) async {
+    await _notifications.show(
+      id,
+      title,
+      body,
+      NotificationDetails(android: android),
+      payload: payload,
+    );
+  }
+
+  /// Plant eine Meldung mit selbst gebauten Angaben auf einen Zeitpunkt.
+  ///
+  /// Wie [scheduleAt], nur dass der Rufer die Angaben mitbringt — Knoepfe
+  /// und Sichtbarkeit auf dem Sperrbildschirm passen in die Stufen von
+  /// [androidFuer] nicht hinein.
+  static Future<Weckweise> planenMit({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required AndroidNotificationDetails android,
+    String? payload,
+  }) async {
+    if (scheduledAt.isBefore(DateTime.now())) return Weckweise.garnicht;
+    return _stellen(
+      id: id,
+      title: title,
+      body: body,
+      wann: zeitpunkt(scheduledAt),
+      details: NotificationDetails(android: android),
+      payload: payload,
+    );
   }
 
   /// Einfache sofortige Testbenachrichtigung

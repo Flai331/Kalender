@@ -16,6 +16,7 @@ import 'models/calendar_event.dart';
 import 'places/place_suggest_screen.dart';
 import 'services/place_reminder_service.dart';
 import 'services/reminder_service.dart';
+import 'services/sperrbildschirm_service.dart';
 import 'services/category_service.dart';
 import 'services/geraete_schreiber.dart';
 import 'services/ics_service.dart';
@@ -54,6 +55,10 @@ void main() async {
   await ReminderService.initialize();
   await ReminderService.requestPermissions();
   ReminderService.onTap = _benachrichtigungAngetippt;
+  // Knoepfe der Meldungen (Start, Pause, Fertig) landen zwar fast immer in
+  // der Hintergrund-Maschine, aber falls die App doch gefragt wird, soll
+  // dasselbe passieren.
+  ReminderService.onAktion = SperrbildschirmService.behandeln;
 
   final db = AppDatabase();
   await LocalService.init(db);

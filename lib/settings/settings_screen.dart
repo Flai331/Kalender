@@ -9,6 +9,7 @@ import '../app_colors.dart';
 import '../models/reminder_urgency.dart';
 import '../services/category_service.dart';
 import '../services/departure_reminder_service.dart';
+import '../services/sperrbildschirm_service.dart';
 import 'categories_screen.dart';
 import '../places/places_screen.dart';
 import '../services/place_reminder_service.dart';
@@ -58,6 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _abfahrtAn = true;
   int _abfahrtVorlauf = DepartureReminderService.defaultLeadMinutes;
   int _todoVorlauf = DepartureReminderService.defaultTodoMinutes;
+  int _sperrStunden = SperrbildschirmService.stundenVorgabe;
   ReminderUrgency _abfahrtStufe = DepartureReminderService.defaultUrgency;
 
   bool _fahrzeitAn = true;
@@ -404,12 +406,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final an = await DepartureReminderService.istAn();
     final vorlauf = await DepartureReminderService.leadMinutes();
     final todoVorlauf = await DepartureReminderService.todoVorlauf();
+    final sperrStunden = await SperrbildschirmService.stunden();
     final stufe = await DepartureReminderService.urgency();
     if (!mounted) return;
     setState(() {
       _abfahrtAn = an;
       _abfahrtVorlauf = vorlauf;
       _todoVorlauf = todoVorlauf;
+      _sperrStunden = sperrStunden;
       _abfahrtStufe = stufe;
     });
   }
@@ -2034,6 +2038,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     if (wert == null) return;
                     setState(() => _todoVorlauf = wert);
                     await DepartureReminderService.setTodoVorlauf(wert);
+                    if (!mounted) return;
+                    _gespeichert();
+                  },
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.lock_clock,
+                    color: AppColors.accent, size: 22),
+                title: const Text('Auf dem Sperrbildschirm steuern',
+                    style:
+                        TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+                subtitle: const Text(
+                    'Anstehende To-dos mit Knöpfen zum Starten, Pausieren '
+                    'und Beenden — ohne die App zu öffnen. Wie weit im '
+                    'Voraus sie erscheinen, steht hier.',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
+                trailing: DropdownButton<int>(
+                  value: _sperrStunden,
+                  dropdownColor: AppColors.card,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final h in [0, 1, 2, 3, 4, 6, 8, 12, 24])
+                      DropdownMenuItem(
+                        value: h,
+                        child: Text(
+                          switch (h) {
+                            0 => 'Aus',
+                            1 => '1 Std.',
+                            _ => '$h Std.',
+                          },
+                          style: const TextStyle(color: AppColors.textPrimary),
+                        ),
+                      ),
+                  ],
+                  onChanged: (wert) async {
+                    if (wert == null) return;
+                    setState(() => _sperrStunden = wert);
+                    await SperrbildschirmService.setStunden(wert);
                     if (!mounted) return;
                     _gespeichert();
                   },

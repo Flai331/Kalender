@@ -1227,6 +1227,77 @@ einem eingeplanten To-do (Vorgabe 10, `0` = aus, Schlüssel
 
 Tests: `test/abfahrt_test.dart`.
 
+### Auf dem Sperrbildschirm steuern (`services/sperrbildschirm_service.dart`)
+
+Anstehende To-dos starten, pausieren und beenden, **ohne die App zu öffnen**.
+Zu jedem To-do, das in den nächsten Stunden ansteht, steht eine Meldung mit
+zwei Knöpfen auf dem Sperrbildschirm. Wie viele Stunden vorher, steht in den
+Einstellungen (`todo_sperr_stunden`, Vorgabe 2, `0` = aus).
+
+- **Wer dorthin gehört** (`anstehende()`, rein): was in den eingestellten
+  Stunden anfängt; dazu alles, was **läuft oder pausiert** — sonst ließe es
+  sich nicht mehr beenden, und genau das ist der Knopf, den man dann braucht.
+  Was länger als die geplante Dauer plus `nachlaufMinuten` (60) vorbei ist,
+  fällt wieder weg
+- **Wann sie von selbst kommt** (`wecker()`): `Anfang − Stunden`, über
+  denselben AlarmManager wie die übrigen Meldungen. Ohne das erschiene sie
+  erst, wenn man die App zufällig öffnet — also gerade dann nicht, wenn sie
+  gebraucht wird
+- **Welche Knöpfe** (`TodoLauf.knoepfe`): offen → *Start*, *Fertig*; läuft →
+  *Pause*, *Fertig*; pausiert → *Weiter*, *Fertig*. Höchstens zwei, mehr zeigt
+  Android auf dem Sperrbildschirm nicht verlässlich
+- **`visibility: public` ist der Punkt**, an dem der Text im **gesperrten**
+  Zustand überhaupt lesbar wird. Ohne das stehen dort nur Knöpfe ohne
+  Zusammenhang. Der Preis: der Titel des To-dos ist lesbar, ohne das Handy zu
+  entsperren
+- `ongoing` nur, solange wirklich etwas läuft — was bloß ansteht, darf man
+  wegwischen. Leise und ohne Rütteln (`Importance.low`): das ist keine
+  Erinnerung, sondern eine Schaltfläche; dafür gibt es den Hinweis vorher
+- Läuft im selben Durchgang mit wie die Abfahrt-Erinnerungen
+  (`DepartureReminderService.scheduleAll()` ruft `aktualisieren()` am Ende) —
+  ein eigener Auslöser wäre eine zweite Stelle, die man vergessen kann
+
+#### Start, Pause, Fertig an einer Stelle (`services/todo_lauf.dart`)
+
+`Lauf.start | pause | weiter | fertig` mit Beschriftung und Knopf-Kennung;
+`TodoLauf.naechster()` rechnet den neuen Zustand, `anwenden()` speichert und
+verschiebt bei *Fertig* den Zeitplan dahinter (`ShiftService`), `nachId()`
+holt das To-do erst. Vorher stand das in `week_screen._onTodoTap` — also im
+Bildschirm, den der Sperrbildschirm nicht hat. Der Dialog benutzt jetzt
+dieselben Funktionen; zwei Rechnungen für dasselbe laufen sonst auseinander
+(die eine zählt Pausen mit, die andere nicht).
+
+#### Der Knopfdruck läuft **immer** im Hintergrund
+
+**Der Fallstrick dieser Baustelle.** Knöpfe mit `showsUserInterface: false`
+schickt das Plugin *immer* an seinen `ActionBroadcastReceiver` — auch bei
+offener App. Daraus folgt dreierlei:
+
+1. Der Empfänger muss im Manifest stehen, sonst passiert beim Drücken **gar
+   nichts**: kein Fehler, keine Zeile im Protokoll (`test/manifest_test.dart`
+   bewacht ihn)
+2. Android startet dafür eine eigene, nackte Flutter-Maschine ohne `main()`.
+   `meldungImHintergrund()` (`services/meldung_hintergrund.dart`) baut auf,
+   was gebraucht wird: `DartPluginRegistrant.ensureInitialized()` — sonst
+   findet `path_provider` den Ordner der Datenbank nicht — und dann
+   `LocalService.init(AppDatabase())`. Die Funktion muss oberste Ebene sein
+   und `@pragma('vm:entry-point')` tragen, sonst wirft der Baumschnitt sie im
+   Release-Build weg
+3. Geschrieben wird damit aus einer **anderen** Verbindung in dieselbe Datei.
+   Drift meldet nur eigene Schreibvorgänge: die offene App merkt nichts
+   davon. Darum liest `WeekScreenState.didChangeAppLifecycleState` beim
+   Zurückkommen alles neu — sonst stünde dort noch „nicht angefangen",
+   während das To-do längst läuft
+
+`ReminderService.onAktion` ist der Rückruf für den Fall, dass die App doch
+einmal gefragt wird (bei `showsUserInterface: true`); getrennt von `onTap`,
+weil ein Tipp auf die Meldung die App öffnen soll und ein Druck auf „Pause"
+gerade nicht.
+
+Tests: `test/sperrbildschirm_test.dart` (29) — Fenster, Wecker, Knöpfe,
+Zustandswechsel, und dass ein Knopfdruck wirklich in die Datenbank schreibt
+und die Meldung danach die neuen Knöpfe trägt.
+
 ### Weckgenau stellen
 
 `ReminderService._stellen()` versucht `exactAllowWhileIdle` und fällt bei

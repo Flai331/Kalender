@@ -21,6 +21,16 @@ void main() {
               'Serien-Erinnerung noch Ortsvorschlag noch Abfahrt');
     });
 
+    test('Knoepfe in Meldungen gehen immer ueber diesen Empfaenger', () {
+      expect(
+          hat('com.dexterous.flutterlocalnotifications.'
+              'ActionBroadcastReceiver'),
+          isTrue,
+          reason: 'ohne ihn tut jeder Knopf einer Meldung nichts — auch '
+              'bei offener App, denn das Plugin schickt Knoepfe ohne '
+              'Oberflaeche immer an den Rundfunk-Empfaenger');
+    });
+
     test('nach einem Neustart muessen die Wecker neu gestellt werden', () {
       expect(
           hat('com.dexterous.flutterlocalnotifications.'

@@ -16,7 +16,7 @@ import '../services/departure_reminder_service.dart';
 import '../services/listen_service.dart';
 import '../services/local_service.dart';
 import '../services/place_reminder_service.dart';
-import '../services/shift_service.dart';
+import '../services/todo_lauf.dart';
 import '../services/category_service.dart';
 import '../services/fahrtplaner.dart';
 import '../services/beschreibung.dart';
@@ -54,7 +54,8 @@ class WeekScreen extends StatefulWidget {
   State<WeekScreen> createState() => WeekScreenState();
 }
 
-class WeekScreenState extends State<WeekScreen> {
+class WeekScreenState extends State<WeekScreen>
+    with WidgetsBindingObserver {
   late DateTime _weekStart;
   late DateTime _selectedDay;
   /// Erster Tag des Monats, den die Monatsansicht zeigt.
@@ -208,6 +209,7 @@ class WeekScreenState extends State<WeekScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _selectedDay = DateTime.now();
     _weekStart = _getWeekStart(DateTime.now());
     _month = DateTime(_selectedDay.year, _selectedDay.month, 1);
@@ -322,6 +324,20 @@ class WeekScreenState extends State<WeekScreen> {
 
   void _onTravelChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// Zurueck aus dem Hintergrund: alles noch einmal lesen.
+  ///
+  /// Die Knoepfe auf dem Sperrbildschirm schreiben aus einer **eigenen**
+  /// Flutter-Maschine in dieselbe Datei. Drift merkt davon nichts — seine
+  /// Streams melden nur, was durch dieselbe Verbindung geschrieben wurde.
+  /// Ohne dieses Neulesen stuende hier noch "nicht angefangen", waehrend
+  /// das To-do laengst laeuft.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState zustand) {
+    if (zustand != AppLifecycleState.resumed) return;
+    if (!mounted) return;
+    setState(_initStreams);
   }
 
   void _initStreams() {
@@ -927,39 +943,12 @@ class WeekScreenState extends State<WeekScreen> {
     }
   }
 
-  Todo _adaptTodoTime(Todo todo) {
-    if (todo.repeatType == RepeatType.none) return todo;
-    if (todo.actualStart == null || todo.actualEnd == null) return todo;
-
-    final actualMinutes = todo.actualEnd!
-            .difference(todo.actualStart!)
-            .inMinutes -
-        todo.pausedMinutes;
-    if (actualMinutes <= 0) return todo;
-
-    final history = [...todo.durationHistory, actualMinutes];
-    final capped = history.length > 10
-        ? history.sublist(history.length - 10)
-        : history;
-    final avg = (capped.reduce((a, b) => a + b) / capped.length).round();
-
-    return todo.copyWith(
-      durationHistory: capped,
-      estimatedMinutes: avg,
-    );
-  }
-
   /// Hakt ein To-do ab: Status, Dauer-Lernwert und der Zeitplan dahinter.
   Future<void> _markTodoDone(Todo todo, DateTime now) async {
-    await LocalService.saveTodo(_adaptTodoTime(todo.markDone(now)));
-
-    // Zeitplan automatisch anpassen (positiv = zu spät, negativ = früher)
-    final delta = ShiftService.computeDelta(todo: todo, actualEnd: now);
-    final verschoben = delta.abs() >= 2;
-    if (verschoben) {
-      await ShiftService.shiftAfterTodo(
-          completedTodo: todo, deltaMinutes: delta);
-    }
+    // Abhaken, Dauer lernen und den Zeitplan dahinter verschieben macht
+    // TodoLauf; hier bleibt nur, was der Bildschirm dazu sagt.
+    final delta = await TodoLauf.anwenden(todo, Lauf.fertig, jetzt: now);
+    final verschoben = delta != 0;
     if (!mounted) return;
 
     if (verschoben) {
@@ -1006,23 +995,15 @@ class WeekScreenState extends State<WeekScreen> {
     Todo updated;
 
     switch (result) {
+      // Start, Pause und Weiter rechnet TodoLauf — dieselben Knoepfe
+      // stehen auf dem Sperrbildschirm, und zwei Rechnungen fuer dasselbe
+      // laufen frueher oder spaeter auseinander.
       case 'start':
-        updated =
-            todo.copyWith(status: TodoStatus.started, actualStart: now);
-        await LocalService.saveTodo(updated);
+        await TodoLauf.anwenden(todo, Lauf.start, jetzt: now);
       case 'pause':
-        final pausedExtra = todo.pauseStart != null
-            ? now.difference(todo.pauseStart!).inMinutes
-            : 0;
-        updated = todo.copyWith(
-          status: TodoStatus.paused,
-          pausedMinutes: todo.pausedMinutes + pausedExtra,
-          pauseStart: now,
-        );
-        await LocalService.saveTodo(updated);
+        await TodoLauf.anwenden(todo, Lauf.pause, jetzt: now);
       case 'resume':
-        updated = todo.copyWith(status: TodoStatus.started, pauseStart: null);
-        await LocalService.saveTodo(updated);
+        await TodoLauf.anwenden(todo, Lauf.weiter, jetzt: now);
       case 'done':
         await _markTodoDone(todo, now);
       case 'reopen':
@@ -2179,6 +2160,7 @@ class WeekScreenState extends State<WeekScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     DaylightService.sonneAn.removeListener(_sonneGeaendert);
     _nowTimer?.cancel();
     SnapState.snapNotifier.removeListener(_onSnapChanged);

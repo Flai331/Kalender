@@ -1,0 +1,134 @@
+import '../models/calendar_event.dart';
+import '../models/todo.dart';
+import 'local_service.dart';
+import 'shift_service.dart';
+
+/// Was man mit einem eingeplanten To-do machen kann.
+///
+/// Die Beschriftung steht hier und nicht an den Knoepfen: dasselbe
+/// „Pause" soll im Dialog und auf dem Sperrbildschirm stehen, und die
+/// Kennung geht als Wort zur Meldung hinaus und kommt von dort zurueck.
+enum Lauf {
+  start('Start', 'todo_start'),
+  pause('Pause', 'todo_pause'),
+  weiter('Weiter', 'todo_weiter'),
+  fertig('Fertig', 'todo_fertig');
+
+  const Lauf(this.label, this.id);
+
+  /// Was auf dem Knopf steht.
+  final String label;
+
+  /// Die Kennung, die ein Knopf der Meldung zurueckmeldet.
+  final String id;
+
+  /// Welche Aktion eine Knopf-Kennung meint — null bei allem anderen.
+  ///
+  /// Android darf eine Meldung beliebig lange liegen lassen: was
+  /// zurueckkommt, kann aus einer alten App-Fassung stammen. Darum erst
+  /// nachsehen, statt blind zu rechnen.
+  static Lauf? ausId(String? id) {
+    for (final a in Lauf.values) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+}
+
+/// Anfangen, pausieren, weitermachen, fertig — an einer Stelle.
+///
+/// Vorher stand das in `week_screen._onTodoTap`, also im Bildschirm. Der
+/// Sperrbildschirm kennt aber keinen Bildschirm: seine Knoepfe druecken
+/// auch, wenn die App gar nicht laeuft. Beides aus derselben Rechnung, sonst
+/// zaehlt die eine Stelle Pausen mit und die andere nicht.
+class TodoLauf {
+  const TodoLauf._();
+
+  /// Welche Knoepfe zu einem Zustand gehoeren.
+  ///
+  /// Hoechstens zwei: mehr zeigt Android auf dem Sperrbildschirm ohnehin
+  /// nicht verlaesslich an, und mehr braucht es auch nicht.
+  static List<Lauf> knoepfe(Todo t) {
+    if (t.status == TodoStatus.done || t.isCompleted) return const [];
+    return switch (t.status) {
+      TodoStatus.pending => const [Lauf.start, Lauf.fertig],
+      TodoStatus.started => const [Lauf.pause, Lauf.fertig],
+      TodoStatus.paused => const [Lauf.weiter, Lauf.fertig],
+      TodoStatus.done => const [],
+    };
+  }
+
+  /// Was die Dauer dieses Durchgangs fuer kuenftige lehrt.
+  ///
+  /// Nur bei Wiederholungen, und nur wenn Anfang und Ende bekannt sind:
+  /// aus der tatsaechlich gebrauchten Zeit (ohne Pausen) wird der
+  /// Durchschnitt der letzten zehn Male die neue Schaetzung.
+  static Todo lernzeit(Todo t) {
+    if (t.repeatType == RepeatType.none) return t;
+    if (t.actualStart == null || t.actualEnd == null) return t;
+
+    final echt =
+        t.actualEnd!.difference(t.actualStart!).inMinutes - t.pausedMinutes;
+    if (echt <= 0) return t;
+
+    final verlauf = [...t.durationHistory, echt];
+    final letzte =
+        verlauf.length > 10 ? verlauf.sublist(verlauf.length - 10) : verlauf;
+    final schnitt = (letzte.reduce((a, b) => a + b) / letzte.length).round();
+
+    return t.copyWith(durationHistory: letzte, estimatedMinutes: schnitt);
+  }
+
+  /// Wie das To-do nach der Aktion aussieht. Reine Rechnung, speichert
+  /// nichts.
+  static Todo naechster(Todo t, Lauf aktion, DateTime jetzt) =>
+      switch (aktion) {
+        Lauf.start =>
+          t.copyWith(status: TodoStatus.started, actualStart: jetzt),
+        Lauf.pause => t.copyWith(
+            status: TodoStatus.paused,
+            pausedMinutes: t.pausedMinutes +
+                (t.pauseStart != null
+                    ? jetzt.difference(t.pauseStart!).inMinutes
+                    : 0),
+            pauseStart: jetzt,
+          ),
+        Lauf.weiter =>
+          t.copyWith(status: TodoStatus.started, pauseStart: null),
+        Lauf.fertig => lernzeit(t.markDone(jetzt)),
+      };
+
+  /// Wendet die Aktion an und speichert.
+  ///
+  /// Gibt zurueck, um wie viele Minuten der Zeitplan dahinter verschoben
+  /// wurde — 0, wenn nichts verschoben wurde. Der Bildschirm sagt es dem
+  /// Benutzer, der Sperrbildschirm schweigt darueber.
+  static Future<int> anwenden(Todo t, Lauf aktion, {DateTime? jetzt}) async {
+    final zeit = jetzt ?? DateTime.now();
+    await LocalService.saveTodo(naechster(t, aktion, zeit));
+    if (aktion != Lauf.fertig) return 0;
+
+    // Mit dem **alten** To-do gerechnet: die Verschiebung ergibt sich aus
+    // geplantem und echtem Ende, und das geplante Ende steht nur dort noch.
+    final delta = ShiftService.computeDelta(todo: t, actualEnd: zeit);
+    if (delta.abs() < 2) return 0;
+    await ShiftService.shiftAfterTodo(completedTodo: t, deltaMinutes: delta);
+    return delta;
+  }
+
+  /// Dasselbe, aber das To-do wird erst geholt.
+  ///
+  /// Fuer die Knoepfe der Meldung: von dort kommt nur eine Kennung zurueck,
+  /// und der Stand in der Datenbank kann inzwischen ein anderer sein.
+  /// Gibt das geaenderte To-do zurueck, oder null, wenn es das nicht mehr
+  /// gibt oder die Aktion zu seinem Zustand nicht passt.
+  static Future<Todo?> nachId(String todoId, Lauf aktion,
+      {DateTime? jetzt}) async {
+    final t = await LocalService.getTodoById(todoId);
+    if (t == null) return null;
+    if (!knoepfe(t).contains(aktion)) return null;
+    final zeit = jetzt ?? DateTime.now();
+    await anwenden(t, aktion, jetzt: zeit);
+    return naechster(t, aktion, zeit);
+  }
+}

@@ -188,7 +188,16 @@ class AppDatabase extends _$AppDatabase {
     return LazyDatabase(() async {
       final dir = await getApplicationDocumentsDirectory();
       final file = File(p.join(dir.path, 'kalender.sqlite'));
-      return NativeDatabase.createInBackground(file);
+      // `busy_timeout`, weil seit den Knoepfen auf dem Sperrbildschirm zwei
+      // Verbindungen in dieselbe Datei schreiben: die App und die
+      // Hintergrund-Maschine, die Android fuer einen Knopfdruck startet.
+      // Ohne Wartezeit wirft SQLite beim ersten Zusammentreffen sofort
+      // „database is locked" — mit drei Sekunden wartet der zweite
+      // Schreiber einfach, und ein Satz dauert Millisekunden.
+      return NativeDatabase.createInBackground(
+        file,
+        setup: (db) => db.execute('PRAGMA busy_timeout = 3000;'),
+      );
     });
   }
 }
