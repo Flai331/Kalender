@@ -26,8 +26,14 @@ double _stundenhoehe(WidgetTester t) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(SnapState.stop);
-  tearDown(SnapState.stop);
+  setUp(() {
+    SnapState.stop();
+    Haltestelle.weg();
+  });
+  tearDown(() {
+    SnapState.stop();
+    Haltestelle.weg();
+  });
 
   const stelle = Key('einfuegestelle');
 
@@ -174,9 +180,21 @@ void main() {
     }
 
     final spalte = find.byType(WeekDayColumn).first;
-    final geste = await tester.startGesture(tester.getCenter(spalte));
+    final mitte = tester.getCenter(spalte);
+    final spaltenBreite = tester.getSize(spalte).width;
+    final geste = await tester.startGesture(mitte);
     await tester.pump(kLongPressTimeout);
     expect(find.byKey(stelle), findsOneWidget, reason: 'Abbild beim Halten');
+    final amAnfang = tester.getTopLeft(find.byKey(stelle)).dx;
+
+    // Eine Spalte nach rechts: das Abbild wandert in den naechsten Tag.
+    await geste.moveTo(mitte + Offset(spaltenBreite, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(find.byKey(stelle)).dx,
+        closeTo(amAnfang + spaltenBreite, 2),
+        reason: 'in der echten Woche wandert es genau eine Spalte weiter');
+    await geste.moveTo(mitte);
+    await tester.pump();
 
     // Und still gehalten zoomt die Ansicht heran: eine Stunde ist dann
     // nicht mehr 60 Punkte hoch, sondern 150. Genau dafuer haelt man
@@ -282,5 +300,122 @@ void main() {
         reason: 'der Finger lag die ganze Zeit auf derselben Stelle');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  group('Den Tag wechseln', () {
+    // Zwei Spalten nebeneinander, je 150 breit: Montag und Dienstag.
+    const spaltenBreite = 150.0;
+    final montag = DateTime(2026, 11, 23);
+
+    Future<List<DateTime>> baueWoche(WidgetTester t) async {
+      final neu = <DateTime>[];
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Row(
+            children: [
+              for (var i = 0; i < 2; i++)
+                SizedBox(
+                  width: spaltenBreite,
+                  height: hoehe,
+                  child: WeekDayColumn(
+                    day: montag.add(Duration(days: i)),
+                    events: const [],
+                    todos: const [],
+                    isToday: false,
+                    hourHeight: 60,
+                    startHour: 8,
+                    endHour: 14,
+                    wochenStart: montag,
+                    tageSichtbar: 7,
+                    onTodoDrop: (_, _, _, _) {},
+                    onEventDrop: (_, _, _, _) {},
+                    onEventTap: (_) {},
+                    onTodoTap: (_) {},
+                    onTodoToggleDone: (_) {},
+                    onNeuerTermin: neu.add,
+                    showHeader: false,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ));
+      await t.pump();
+      return neu;
+    }
+
+    testWidgets('das Abbild wandert in die Nachbarspalte', (tester) async {
+      final neu = await baueWoche(tester);
+      // Aufgesetzt wird am Montag.
+      final geste = await tester.startGesture(
+          Offset(60, 150 + WeekDayColumn.fingerLuft));
+      await tester.pump(kLongPressTimeout);
+      expect(tester.getTopLeft(find.byKey(stelle)).dx, lessThan(spaltenBreite),
+          reason: 'noch am Montag');
+
+      // Und wandert nach rechts in den Dienstag.
+      await geste.moveTo(Offset(210, 150 + WeekDayColumn.fingerLuft));
+      await tester.pump();
+      expect(find.byKey(stelle), findsOneWidget,
+          reason: 'genau einmal — nicht in beiden Spalten');
+      expect(
+          tester.getTopLeft(find.byKey(stelle)).dx,
+          greaterThanOrEqualTo(spaltenBreite),
+          reason: 'das Abbild steht jetzt im Dienstag');
+
+      await geste.up();
+      await tester.pump();
+      expect(neu, [DateTime(2026, 11, 24, 10, 30)],
+          reason: 'Dienstag, und die Uhrzeit vom Finger');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('und wieder zurueck', (tester) async {
+      final neu = await baueWoche(tester);
+      final geste = await tester.startGesture(
+          Offset(210, 150 + WeekDayColumn.fingerLuft));
+      await tester.pump(kLongPressTimeout);
+      await geste.moveTo(Offset(60, 180 + WeekDayColumn.fingerLuft));
+      await tester.pump();
+      await geste.up();
+      await tester.pump();
+      expect(neu, [DateTime(2026, 11, 23, 11, 0)]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('weiter als bis zum Rand der Woche geht es nicht',
+        (tester) async {
+      final neu = await baueWoche(tester);
+      final geste = await tester.startGesture(
+          Offset(60, 150 + WeekDayColumn.fingerLuft));
+      await tester.pump(kLongPressTimeout);
+      // Weit nach links hinaus: davor liegt der Sonntag der Vorwoche, und
+      // den zeigt diese Ansicht nicht.
+      await geste.moveTo(Offset(-400, 150 + WeekDayColumn.fingerLuft));
+      await tester.pump();
+      await geste.up();
+      await tester.pump();
+      expect(neu, [DateTime(2026, 11, 23, 10, 30)],
+          reason: 'am Montag stehengeblieben');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('ohne Woche bleibt es bei dem einen Tag', (tester) async {
+      // Die Tagesansicht zeigt nur einen — dort gibt es nichts zu
+      // wechseln.
+      final neu = await baue(tester);
+      final geste = await tester.startGesture(fuer(150));
+      await tester.pump(kLongPressTimeout);
+      await geste.moveTo(Offset(breite * 3, 150 + WeekDayColumn.fingerLuft));
+      await tester.pump();
+      await geste.up();
+      await tester.pump();
+      expect(neu, [DateTime(2026, 11, 23, 10, 30)]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
   });
 }

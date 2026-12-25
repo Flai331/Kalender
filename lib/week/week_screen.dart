@@ -1926,6 +1926,8 @@ class WeekScreenState extends State<WeekScreen> {
                                           onLeerTipp: _ausDerHand,
                                           onNeuerTermin: _neuerTerminBei,
                                           sonne: _sonne(day),
+                                          wochenStart: _weekStart,
+                                          tageSichtbar: 7,
                                         ),
                                       );
                                     }),

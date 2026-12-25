@@ -1103,6 +1103,14 @@ Finger. Angelegt wird erst beim Speichern.
   Loslassen. Nach jedem Zoomschritt rechnet `_rasterGeaendert()` die
   Vorschau aus dem gemerkten Fingerpunkt neu — unter demselben Finger
   liegt sonst eine andere Uhrzeit, als die Vorschau verspricht
+- **Seitwärts wechselt der Tag.** Die Geste gehört der Spalte, in der der
+  Finger aufsetzt — eine Spalte kann in einer anderen aber nichts malen.
+  Darum liegt die Haltevorschau in `Haltestelle.wo` (Tag, Minute, Dauer),
+  gemeinsam für alle Spalten: die haltende schreibt hinein, jede zeichnet,
+  wenn der Tag ihrer ist. `_tagUnter()` rechnet den Tag aus dem waagerechten
+  Abstand zur eigenen Spalte (alle sind gleich breit) und begrenzt ihn auf
+  `wochenStart` … `+ tageSichtbar - 1`. Die Uhrzeit rechnet weiterhin die
+  haltende Spalte: senkrecht sind alle gleich
 - **Die Fläche braucht einen `ValueKey`**, und das ist keine Zierde:
   sobald das feinere Raster seine Hilfslinien in den Stapel schiebt, rücken
   alle Kinder dahinter eine Stelle weiter. Ohne Schlüssel vergleicht Flutter

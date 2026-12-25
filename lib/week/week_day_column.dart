@@ -107,6 +107,21 @@ class SnapState {
 
 // ── WeekDayColumn ─────────────────────────────────────────────────────────────
 
+/// Wo beim Halten ein neuer Termin entstuende: Tag, Minute, Dauer.
+///
+/// Gemeinsam fuer alle Tagesspalten, nicht in einer einzelnen: die Geste
+/// gehoert zwar der Spalte, in der der Finger aufsetzt, aber die Vorschau
+/// soll mit ihm in die Nachbarspalte wandern koennen. Eine Spalte kann in
+/// einer anderen nichts malen — ueber diesen Wert kann sie es.
+class Haltestelle {
+  const Haltestelle._();
+
+  static final wo =
+      ValueNotifier<({DateTime tag, int minute, int dauer})?>(null);
+
+  static void weg() => wo.value = null;
+}
+
 class WeekDayColumn extends StatefulWidget {
   /// Wie weit ueber dem Finger die Stelle liegt, in Pixeln.
   ///
@@ -143,6 +158,15 @@ class WeekDayColumn extends StatefulWidget {
   /// und gerade in einem vollen Tag ist dort kaum etwas frei.
   final bool tippModus;
 
+  /// Der erste Tag der gezeigten Woche, und wie viele Tage nebeneinander
+  /// stehen.
+  ///
+  /// Nur dafuer da, den Tagwechsel beim Halten zu begrenzen: weiter als
+  /// bis zum Rand der Woche soll die Vorschau nicht wandern. In der
+  /// Tagesansicht bleibt es bei einem Tag, dann wechselt nichts.
+  final DateTime? wochenStart;
+  final int tageSichtbar;
+
   /// Wo die Sonne an diesem Tag steht — fuer den Farbverlauf im
   /// Hintergrund. `null`: kein Standort bekannt, nichts zu malen.
   final Sonnenlauf? sonne;
@@ -176,6 +200,8 @@ class WeekDayColumn extends StatefulWidget {
     this.tippModus = false,
     this.onNeuerTermin,
     this.sonne,
+    this.wochenStart,
+    this.tageSichtbar = 1,
     this.onLeerTipp,
   });
 
@@ -251,6 +277,9 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
 
   @override
   void dispose() {
+    // Wird die Spalte mitten im Druck weggeraeumt, bleibt sonst eine
+    // Vorschau stehen, die niemandem mehr gehoert.
+    if (_haelt) Haltestelle.weg();
     SnapState.snapNotifier.removeListener(_rasterGeaendert);
     SnapState.nachzugNotifier.removeListener(_rasterGeaendert);
     _stillTimer?.cancel();
@@ -310,6 +339,28 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
   }
 
 
+  /// Welcher Tag liegt unter dem Finger?
+  ///
+  /// Alle Tagesspalten einer Woche sind gleich breit und stehen
+  /// nebeneinander: aus dem Abstand zur eigenen Spalte ergibt sich, wie
+  /// viele Tage weiter der Finger steht. Begrenzt auf die gezeigte Woche —
+  /// weiter als bis zum Rand soll die Vorschau nicht wandern.
+  DateTime _tagUnter(Offset globalPunkt) {
+    final start = widget.wochenStart;
+    if (start == null || widget.tageSichtbar <= 1) return widget.day;
+    final box = _gridKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || box.size.width <= 0) return widget.day;
+    final versatz = (box.globalToLocal(globalPunkt).dx / box.size.width)
+        .floor();
+    final tag = DateTime(widget.day.year, widget.day.month,
+        widget.day.day + versatz);
+    final erster = DateTime(start.year, start.month, start.day);
+    final letzter = erster.add(Duration(days: widget.tageSichtbar - 1));
+    if (tag.isBefore(erster)) return erster;
+    if (tag.isAfter(letzter)) return letzter;
+    return tag;
+  }
+
   // ── Lange druecken: hier soll ein Termin hin ───────────────────
 
   /// Wie lang ein so angelegter Termin erst einmal ist.
@@ -344,14 +395,26 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
     _halteRuhe(punkt);
   }
 
-  /// Setzt die Vorschau auf die Stelle unter dem Finger.
+  /// Setzt die Vorschau auf die Stelle unter dem Finger — Tag und Zeit.
+  ///
+  /// Die Uhrzeit rechnet die eigene Spalte aus, auch wenn der Finger
+  /// nebenan steht: alle Spalten haben dieselbe Hoehe und denselben
+  /// Bildlauf, senkrecht ist es also dieselbe Rechnung.
   void _zeigeHalteVorschau(Offset punkt) {
     _haltePunkt = punkt;
     final minute = _gerasteteMinute(punkt);
     if (minute == null) return;
+    final tag = _tagUnter(punkt);
+    final vorher = Haltestelle.wo.value;
+    // Ein Tag weiter ist ein Schritt, kein Rutschen: dafuer gibt es ein
+    // kurzes Tacken, wie beim Aufnehmen.
+    if (vorher != null && vorher.tag != tag) {
+      HapticFeedback.selectionClick();
+    }
     SnapState.updateTime(
         widget.startHour + minute ~/ 60, minute % 60);
-    _einfuegestelle.value = (minute: minute, dauer: neuerTerminDauer);
+    Haltestelle.wo.value =
+        (tag: tag, minute: minute, dauer: neuerTerminDauer);
   }
 
   /// Haelt die Zoom-Leiter an, solange sich der Finger bewegt, und laesst
@@ -369,12 +432,12 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
   void _haltenEndet() {
     if (!_haelt) return;
     _haelt = false;
-    final stelle = _einfuegestelle.value;
+    final stelle = Haltestelle.wo.value;
     _halteAufraeumen();
     if (stelle == null) return;
     final minute = widget.startHour * 60 + stelle.minute;
-    widget.onNeuerTermin?.call(DateTime(widget.day.year, widget.day.month,
-        widget.day.day, minute ~/ 60, minute % 60));
+    widget.onNeuerTermin?.call(DateTime(stelle.tag.year, stelle.tag.month,
+        stelle.tag.day, minute ~/ 60, minute % 60));
   }
 
   void _haltenAb() {
@@ -389,7 +452,7 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
     _stillTimer = null;
     _letzterZugPunkt = null;
     _haltePunkt = null;
-    _einfuegestelle.value = null;
+    Haltestelle.weg();
     SnapState.stop();
   }
 
@@ -675,11 +738,28 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
   ///
   /// `IgnorePointer`, weil die Schicht ueber dem ganzen Tag liegt: ohne das
   /// faenge sie jeden Tipp auf die Bloecke darunter ab.
+  /// Die Haltevorschau — aber nur, wenn sie zu **diesem** Tag gehoert.
+  ///
+  /// So wandert sie mit dem Finger in die Nachbarspalte: dort sagt diese
+  /// Pruefung ja, hier nein.
+  ({int minute, int dauer})? _halteStelle() {
+    final wo = Haltestelle.wo.value;
+    if (wo == null) return null;
+    final t = wo.tag;
+    if (t.year != widget.day.year ||
+        t.month != widget.day.month ||
+        t.day != widget.day.day) {
+      return null;
+    }
+    return (minute: wo.minute, dauer: wo.dauer);
+  }
+
   Widget _vorschauSchicht(double totalWidth) {
     return IgnorePointer(
-      child: ValueListenableBuilder<({int minute, int dauer})?>(
-        valueListenable: _einfuegestelle,
-        builder: (ctx, stelle, _) {
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_einfuegestelle, Haltestelle.wo]),
+        builder: (ctx, _) {
+          final stelle = _einfuegestelle.value ?? _halteStelle();
           if (stelle == null) return const SizedBox.shrink();
           final hoehe =
               (stelle.dauer * _minuteHeight).clamp(16.0, double.infinity);
