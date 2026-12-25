@@ -1843,7 +1843,13 @@ class WeekScreenState extends State<WeekScreen>
                 t.scheduledDate!.year == today.year &&
                 t.scheduledDate!.month == today.month &&
                 t.scheduledDate!.day == today.day).toList();
-            WidgetService.update(todayTodos: todayTodos);
+            // Nur wenn heute ueberhaupt im sichtbaren Zeitraum liegt:
+            // sonst waere `todayTodos` leer, blosz weil man eine Woche
+            // weitergeblaettert hat — und das Widget stuende leer da.
+            if (!today.isBefore(_visibleStart) &&
+                today.isBefore(_visibleEnd)) {
+              WidgetService.update(todayTodos: todayTodos);
+            }
             return Column(
               children: [
                 // Fixer Header
@@ -1972,7 +1978,13 @@ class WeekScreenState extends State<WeekScreen>
                 t.scheduledDate!.year == today.year &&
                 t.scheduledDate!.month == today.month &&
                 t.scheduledDate!.day == today.day).toList();
-            WidgetService.update(todayTodos: todayTodos);
+            // Nur wenn heute ueberhaupt im sichtbaren Zeitraum liegt:
+            // sonst waere `todayTodos` leer, blosz weil man eine Woche
+            // weitergeblaettert hat — und das Widget stuende leer da.
+            if (!today.isBefore(_visibleStart) &&
+                today.isBefore(_visibleEnd)) {
+              WidgetService.update(todayTodos: todayTodos);
+            }
             return Column(
               children: [
                 // Fixer Header

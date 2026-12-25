@@ -1304,6 +1304,24 @@ Sperrbildschirm blieb es bis zum nächsten Durchgang liegen. Jetzt gehen alle
 drei Wege (Wochenansicht, Listenbildschirm, Bearbeiten) durch dieselbe
 Funktion, und die räumt beides mit weg.
 
+**Das Widget auf dem Startbildschirm hängt mit dran.** Es wurde bisher nur
+aus dem `build` der Wochenansicht gefüttert, und zwar aus den To-dos des
+*sichtbaren* Zeitraums. Wer in der Liste oder im Formular löschte, bei dem
+blieb das gelöschte To-do im Widget stehen; wer eine Woche weiterblätterte,
+bei dem stand es leer da. Jetzt holt sich `WidgetService.aktualisieren()` die
+heutigen To-dos selbst aus der Datenbank, `TodoLauf` ruft es bei jeder
+Änderung und beim Löschen, und die Wochenansicht zeichnet nur noch, wenn
+heute im sichtbaren Zeitraum liegt.
+
+**Der Briefkasten für den Hintergrund** (`SperrbildschirmService.portName`).
+Ein Knopfdruck schreibt aus einer eigenen Flutter-Maschine; Drift meldet nur
+eigene Schreibvorgänge, also sah die laufende App davon nichts — der Block im
+Kalender färbte sich nicht. Die Hintergrund-Maschine schickt darum über
+`IsolateNameServer` eine Nachricht an den Port, den `_MainScreenState`
+anmeldet; die App liest daraufhin alles neu und zeichnet das Widget nach.
+`didChangeAppLifecycleState` bleibt als Rückfall, wenn die App beim
+Knopfdruck gar nicht lief.
+
 **Im Listenbildschirm gingen die Knöpfe ins Leere**: `TodoStatusDialog` gab
 *Start*, *Pause*, *Weiter* und *Fertig* zurück, `todo_list_screen` sah nur
 nach `'delete'` und `'edit'` — wer dort auf *Start* drückte, bei dem passierte

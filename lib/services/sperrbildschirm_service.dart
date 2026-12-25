@@ -50,6 +50,15 @@ class SperrbildschirmService {
   /// Wie weit nach vorn ueberhaupt gestellt wird.
   static const _horizont = Duration(days: 7);
 
+  /// Unter diesem Namen meldet die laufende App ihren Briefkasten an.
+  ///
+  /// Der Knopfdruck landet in einer eigenen Flutter-Maschine, und die
+  /// schreibt durch eine eigene Verbindung in die Datenbank. Drift meldet
+  /// nur eigene Schreibvorgaenge: ohne eine Nachricht hierher faerbt sich
+  /// der Block im Kalender erst, wenn die App das naechste Mal von vorn
+  /// liest. Genau das war zu sehen — gedrueckt, aber nichts passiert.
+  static const portName = 'kalender_sperrbildschirm';
+
   static const _kanalId = 'todo_sperre';
 
   /// Eigener Kanal fuer das, was als naechstes dran ist.

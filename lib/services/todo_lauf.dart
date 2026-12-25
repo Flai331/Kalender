@@ -3,6 +3,7 @@ import '../models/todo.dart';
 import 'departure_reminder_service.dart';
 import 'local_service.dart';
 import 'sperrbildschirm_service.dart';
+import 'widget_service.dart';
 import 'shift_service.dart';
 
 /// Was man mit einem eingeplanten To-do machen kann.
@@ -128,6 +129,7 @@ class TodoLauf {
     await LocalService.deleteTodo(todoId);
     await DepartureReminderService.cancelFor(todoId);
     await SperrbildschirmService.aktualisieren();
+    await WidgetService.aktualisieren();
   }
 
   /// Wendet die Aktion an und speichert.
@@ -143,6 +145,8 @@ class TodoLauf {
     // egal, ob gerade der Dialog, der Haken im Block oder ein Knopf auf dem
     // Sperrbildschirm gedrueckt wurde.
     await SperrbildschirmService.aktualisieren();
+    // Und das Widget auf dem Startbildschirm: es zeigt dieselben To-dos.
+    await WidgetService.aktualisieren();
     if (aktion != Lauf.fertig) return 0;
 
     // Mit dem **alten** To-do gerechnet: die Verschiebung ergibt sich aus

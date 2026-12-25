@@ -1,4 +1,4 @@
-import 'dart:ui' show DartPluginRegistrant;
+import 'dart:ui' show DartPluginRegistrant, IsolateNameServer;
 
 import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -40,6 +40,10 @@ Future<void> _erledigen(String aktion, String? payload) async {
     DartPluginRegistrant.ensureInitialized();
     await LocalService.init(AppDatabase());
     await SperrbildschirmService.behandeln(aktion, payload);
+    // Und der App Bescheid sagen, falls sie gerade laeuft: ihre
+    // Datenbank-Streams sehen diesen Schreibvorgang nicht.
+    IsolateNameServer.lookupPortByName(SperrbildschirmService.portName)
+        ?.send(aktion);
   } catch (e) {
     FeedbackService.log('Knopf "$aktion" im Hintergrund gescheitert: $e');
   }

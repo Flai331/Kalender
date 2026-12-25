@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -211,10 +212,35 @@ class _MainScreenState extends State<MainScreen> {
     const SettingsScreen(),
   ];
 
+  /// Briefkasten fuer die Knoepfe auf dem Sperrbildschirm.
+  ///
+  /// Die druecken in einer eigenen Flutter-Maschine; deren Schreibvorgaenge
+  /// sieht die Datenbank-Verbindung dieser App nicht. Kommt hier etwas an,
+  /// wird alles neu gelesen — sonst faerbt sich der Block im Kalender erst
+  /// beim naechsten Oeffnen.
+  final ReceivePort _sperrPost = ReceivePort();
+
   @override
   void initState() {
     super.initState();
     _setupWidgetListener();
+    IsolateNameServer.removePortNameMapping(
+        SperrbildschirmService.portName);
+    IsolateNameServer.registerPortWithName(
+        _sperrPost.sendPort, SperrbildschirmService.portName);
+    _sperrPost.listen((_) {
+      if (!mounted) return;
+      _weekKey.currentState?.reload();
+      unawaited(WidgetService.aktualisieren());
+    });
+  }
+
+  @override
+  void dispose() {
+    IsolateNameServer.removePortNameMapping(
+        SperrbildschirmService.portName);
+    _sperrPost.close();
+    super.dispose();
   }
 
   void _setupWidgetListener() {
