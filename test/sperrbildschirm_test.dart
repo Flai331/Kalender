@@ -239,7 +239,9 @@ void main() {
     final gezeigt = <MethodCall>[];
 
     setUp(() async {
-      SharedPreferences.setMockInitialValues({});
+      // Die Uebersicht ist eine zweite Meldung und wird anderswo geprueft
+      // (sperr_uebersicht_test.dart) - hier wuerde sie nur mitzaehlen.
+      SharedPreferences.setMockInitialValues({'sperr_uebersicht_an': false});
       db = AppDatabase.forTesting(NativeDatabase.memory());
       await LocalService.init(db);
       gezeigt.clear();
@@ -551,7 +553,9 @@ void main() {
         .toList();
 
     setUp(() async {
-      SharedPreferences.setMockInitialValues({});
+      // Die Uebersicht ist eine zweite Meldung und wird anderswo geprueft
+      // (sperr_uebersicht_test.dart) - hier wuerde sie nur mitzaehlen.
+      SharedPreferences.setMockInitialValues({'sperr_uebersicht_an': false});
       db = AppDatabase.forTesting(NativeDatabase.memory());
       await LocalService.init(db);
       gezeigt.clear();
@@ -641,11 +645,12 @@ void main() {
           .toSet();
       expect(
           weg,
-          {
+          containsAll({
             SperrbildschirmService.meldungsId('frueh'),
             SperrbildschirmService.meldungsId('spaet'),
-          },
-          reason: 'die alte obere und die neue obere');
+          }),
+          reason: 'die alte obere und die neue obere — die Uebersicht '
+              'nimmt sich hier zusaetzlich zurueck, weil sie aus ist');
     });
   });
 }

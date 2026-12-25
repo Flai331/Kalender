@@ -9,6 +9,7 @@ import '../app_colors.dart';
 import '../models/reminder_urgency.dart';
 import '../services/category_service.dart';
 import '../services/departure_reminder_service.dart';
+import '../services/sperr_uebersicht.dart';
 import '../services/sperrbildschirm_service.dart';
 import 'categories_screen.dart';
 import '../places/places_screen.dart';
@@ -60,6 +61,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _abfahrtVorlauf = DepartureReminderService.defaultLeadMinutes;
   int _todoVorlauf = DepartureReminderService.defaultTodoMinutes;
   int _sperrStunden = SperrbildschirmService.stundenVorgabe;
+  bool _uebersichtAn = true;
   ReminderUrgency _abfahrtStufe = DepartureReminderService.defaultUrgency;
 
   bool _fahrzeitAn = true;
@@ -407,6 +409,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final vorlauf = await DepartureReminderService.leadMinutes();
     final todoVorlauf = await DepartureReminderService.todoVorlauf();
     final sperrStunden = await SperrbildschirmService.stunden();
+    final uebersichtAn = await SperrUebersicht.istAn();
     final stufe = await DepartureReminderService.urgency();
     if (!mounted) return;
     setState(() {
@@ -414,6 +417,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _abfahrtVorlauf = vorlauf;
       _todoVorlauf = todoVorlauf;
       _sperrStunden = sperrStunden;
+      _uebersichtAn = uebersichtAn;
       _abfahrtStufe = stufe;
     });
   }
@@ -2081,6 +2085,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _gespeichert();
                   },
                 ),
+              ),
+              SwitchListTile(
+                value: _uebersichtAn,
+                onChanged: (an) async {
+                  setState(() => _uebersichtAn = an);
+                  await SperrUebersicht.setAn(an);
+                  if (!mounted) return;
+                  _gespeichert();
+                },
+                activeThumbColor: AppColors.primary,
+                secondary: const Icon(Icons.event_note_outlined,
+                    color: AppColors.accent, size: 22),
+                title: const Text('Übersicht auf dem Sperrbildschirm',
+                    style:
+                        TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+                subtitle: const Text(
+                    'Was als Nächstes ansteht — Termine und eingeplante '
+                    'To-dos in einer stillen Meldung, aufklappbar. Echte '
+                    'Sperrbildschirm-Widgets gibt es auf Android nicht.',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
               ),
               _ActionTile(
                 icon: Icons.notifications_outlined,

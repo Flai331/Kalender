@@ -1360,6 +1360,36 @@ und die Meldung danach die neuen Knöpfe trägt; zwei prüfen an zwei
 gleichzeitig anstehenden To-dos, dass das nächste oben steht und aufgeklappt
 ist — auch nachdem das spätere angefangen wurde.
 
+### Übersicht auf dem Sperrbildschirm (`services/sperr_uebersicht.dart`)
+
+Was als Nächstes ansteht — Termine **und** eingeplante To-dos in einer Reihe,
+nach Zeit sortiert, als stille bleibende Meldung mit `InboxStyle`.
+
+- **Warum keine Widget-Datei.** Echte Sperrbildschirm-Widgets gibt es auf
+  Android-Telefonen nicht: Android hat sie mit 5.0 abgeschafft, und was
+  Samsung und Android 16 dort zeigen, ist dem Hersteller vorbehalten. Eine
+  Meldung mit `visibility: public` ist die einzige Stelle, an der eine App auf
+  dem **gesperrten** Bildschirm Text hinschreiben kann
+- `zeilen()` ist reine Rechnung: Fenster 24 Stunden, `infoOnly` (fremder
+  Dienstplan) bleibt draußen, Erledigtes und Ungeplantes auch. Was läuft,
+  bleibt stehen, bis es vorbei ist; ein nie angefasstes To-do verschwindet
+  nach seiner geplanten Dauer
+- Höchstens `maxZeilen` (6) Einträge, der Rest als „und n weitere" in der
+  `summaryText`-Zeile — mehr zeigt Android in einer aufgeklappten Meldung
+  ohnehin nicht
+- Steht nichts an, steht auch keine Meldung da: ein „nichts steht an" wäre nur
+  im Weg
+- Eigener Kanal (`sperr_uebersicht`) und eigene Kennung; abschaltbar in den
+  Einstellungen (`sperr_uebersicht_an`, Vorgabe an)
+- Ihre Termine holt sie sich selbst aus dem Viertelstunden-Puffer
+  (`IcsService.gepufferteEvents`) und nie frisch aus dem Netz — eine
+  Übersicht ist kein Grund für einen Abruf
+- Nachgezogen wird sie dort, wo auch alles andere nachgezogen wird:
+  `TodoLauf._nachziehen()` (Sperrbildschirm, Übersicht, Widget) und am Ende
+  von `DepartureReminderService.scheduleAll()`
+
+Tests: `test/sperr_uebersicht_test.dart` (11).
+
 ### Weckgenau stellen
 
 `ReminderService._stellen()` versucht `exactAllowWhileIdle` und fällt bei

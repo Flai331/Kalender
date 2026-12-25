@@ -2,6 +2,7 @@ import '../models/calendar_event.dart';
 import '../models/todo.dart';
 import 'departure_reminder_service.dart';
 import 'local_service.dart';
+import 'sperr_uebersicht.dart';
 import 'sperrbildschirm_service.dart';
 import 'widget_service.dart';
 import 'shift_service.dart';
@@ -101,6 +102,19 @@ class TodoLauf {
         Lauf.fertig => lernzeit(t.markDone(jetzt)),
       };
 
+  /// Alles, was dasselbe To-do noch woanders zeigt.
+  ///
+  /// Drei Stellen, und keine merkt von selbst etwas: die Knoepfe auf dem
+  /// Sperrbildschirm, die Uebersicht darueber und das Widget auf dem
+  /// Startbildschirm. Wer hier anfaengt, bekommt dort "Pause"; wer abhakt
+  /// oder loescht, sieht es ueberall verschwinden. Jede fuer sich wirft
+  /// nicht.
+  static Future<void> _nachziehen() async {
+    await SperrbildschirmService.aktualisieren();
+    await SperrUebersicht.aktualisieren();
+    await WidgetService.aktualisieren();
+  }
+
   /// Was der Status-Dialog zurueckgibt, auf das To-do angewendet.
   ///
   /// `true`, wenn es eine Lauf-Aktion war und sie erledigt ist. `edit`,
@@ -128,8 +142,7 @@ class TodoLauf {
   static Future<void> loeschen(String todoId) async {
     await LocalService.deleteTodo(todoId);
     await DepartureReminderService.cancelFor(todoId);
-    await SperrbildschirmService.aktualisieren();
-    await WidgetService.aktualisieren();
+    await _nachziehen();
   }
 
   /// Wendet die Aktion an und speichert.
@@ -144,9 +157,7 @@ class TodoLauf {
     // bekommt dort "Pause", und wer abhakt, sieht die Meldung gehen —
     // egal, ob gerade der Dialog, der Haken im Block oder ein Knopf auf dem
     // Sperrbildschirm gedrueckt wurde.
-    await SperrbildschirmService.aktualisieren();
-    // Und das Widget auf dem Startbildschirm: es zeigt dieselben To-dos.
-    await WidgetService.aktualisieren();
+    await _nachziehen();
     if (aktion != Lauf.fertig) return 0;
 
     // Mit dem **alten** To-do gerechnet: die Verschiebung ergibt sich aus

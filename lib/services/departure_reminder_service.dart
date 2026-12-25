@@ -12,6 +12,7 @@ import 'geraete_schreiber.dart';
 import 'ics_service.dart';
 import 'local_service.dart';
 import 'reminder_service.dart';
+import 'sperr_uebersicht.dart';
 import 'sperrbildschirm_service.dart';
 import 'travel_service.dart';
 
@@ -595,6 +596,10 @@ class DepartureReminderService {
       // Aenderung an einem To-do ohnehin laeuft — ein eigener Ausloeser
       // waere eine zweite Stelle, die man vergessen kann.
       await SperrbildschirmService.aktualisieren();
+      // Und die Uebersicht darueber: was als naechstes ansteht, Termine wie
+      // To-dos. Sie holt sich ihre Termine selbst — aus demselben
+      // Viertelstunden-Puffer, aus dem auch hier gerechnet wird.
+      await SperrUebersicht.aktualisieren();
     } catch (e) {
       FeedbackService.log('Abfahrt-Erinnerungen nicht planbar: $e');
     }
