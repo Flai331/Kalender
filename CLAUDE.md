@@ -1046,6 +1046,50 @@ beim Nachziehen, Tipp ohne Wirkung, der Termin unter dem Finger wird
 aufgenommen statt angelegt, und dasselbe in der echten Wochenansicht mit
 ihren Scrollern.
 
+## Sonnenstand hinter dem Tag (`week/sonnen_schicht.dart`, `models/sonnenlauf.dart`)
+
+Hinter jeder Tagesspalte liegt ein Farbverlauf: Nacht, erstes Licht, blaue
+Stunde, die Glut am Horizont, Tageslicht — und abends dasselbe rückwärts.
+Die Zeiten kommen aus dem Standort, jeder Tag der Woche hat seine eigenen.
+
+- **Nachts ist die Farbe durchsichtig.** Die App ist ohnehin dunkel; noch
+  dunkler würde nur die Schrift schlucken. Hell wird dazugemalt, nicht
+  Dunkel dazu
+- Die Schicht liegt **ganz unten** im Stapel der Tagesspalte. Raster,
+  Termine und To-dos liegen darüber und bleiben lesbar
+- Vier Winkel, nicht zwei: 90,833° (der obere Rand berührt den Horizont),
+  96° (bürgerliche Dämmerung) und 102° (erstes/letztes Licht). Der Verlauf
+  fängt beim ersten Licht an — die bürgerliche Dämmerung allein dauert hier
+  keine halbe Stunde, und ein Verlauf über eine halbe Stunde ist ein Strich
+- `DaylightService.sonnenlauf(tag)` gibt **null ohne Standort**: lieber
+  keine Sonne als eine erfundene. Die Ersatzzeiten aus den Einstellungen
+  (6/20 Uhr) gelten nur für To-dos, die Tageslicht brauchen — im Bild wären
+  sie eine Lüge
+- Der Standort wird **grob gemerkt** (drei Nachkommastellen, rund hundert
+  Meter) und überdauert den Neustart. Sonst stünde der Kalender nach jedem
+  Start ohne Sonne da, bis das GPS antwortet — und in der Wohnung antwortet
+  es manchmal gar nicht. Er landet damit auch in der Sicherung: die ist
+  ohnehin wie ein Tagebuch zu behandeln
+- Polarfälle sind echte Fälle, keine Ausnahmen: `durchgehendHell` malt den
+  ganzen Tag hell, `durchgehendDunkel` malt gar nichts, und „Sonne kommt
+  nicht über den Horizont, es dämmert aber" gibt einen hellen Bogen um
+  Mittag ohne Glut
+- An kurzen Tagen überholen sich die Stützpunkte sonst (zwei Übergänge von
+  je 50 Minuten passen nicht in eine halbe Stunde Sonne). `lichtpunkte()`
+  macht die Liste **streng aufsteigend** — ein Verlauf mit rückläufigen
+  Stellen bringt Flutter zum Anhalten
+- Der Schalter sitzt in den Einstellungen und hängt an
+  `DaylightService.sonneAn` (ein `ValueNotifier`). Die Einstellungen sind
+  ein **Reiter neben** der Wochenansicht, kein Blatt darüber: ohne den
+  Notifier käme ein Umlegen erst beim nächsten Start an
+
+Tests: `test/sonne_test.dart`. Sie prüfen die **Tageslänge**, nicht die Uhr:
+gerechnet wird in Ortszeit, und im Test läuft alles in UTC. Bremen im Juni
+16 h 55, im Dezember 7 h 47, zur Tagundnachtgleiche 12 h 08; Tromsø im Juni
+durchgehend hell, im Dezember nur Dämmerung. Die vereinfachte NOAA-Rechnung
+liegt im Winter gut eine Viertelstunde daneben — für einen Farbverlauf
+reicht das, für einen Flugplan nicht.
+
 ## Ans Losfahren erinnern (`services/departure_reminder_service.dart`)
 
 Meldet sich vor der **Abfahrt**, nicht vor dem Termin: wer um 8:00 anfangen

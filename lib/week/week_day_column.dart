@@ -2,9 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../app_colors.dart';
+import '../models/sonnenlauf.dart';
 import '../models/todo.dart';
 import '../models/calendar_event.dart';
 import 'event_block.dart';
+import 'sonnen_schicht.dart';
 
 // ── Overlap-Layout ────────────────────────────────────────────────────────────
 
@@ -141,6 +143,10 @@ class WeekDayColumn extends StatefulWidget {
   /// und gerade in einem vollen Tag ist dort kaum etwas frei.
   final bool tippModus;
 
+  /// Wo die Sonne an diesem Tag steht — fuer den Farbverlauf im
+  /// Hintergrund. `null`: kein Standort bekannt, nichts zu malen.
+  final Sonnenlauf? sonne;
+
   /// Lange auf eine freie Stelle gedrueckt: hier soll ein Termin hin.
   ///
   /// Die Spalte sagt nur, **wann** — was daraus wird, entscheidet die
@@ -169,6 +175,7 @@ class WeekDayColumn extends StatefulWidget {
     this.showHeader = true,
     this.tippModus = false,
     this.onNeuerTermin,
+    this.sonne,
     this.onLeerTipp,
   });
 
@@ -533,6 +540,16 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
               return Stack(
                 key: _gridKey,
                 children: [
+                  // Ganz unten der Sonnenstand: Raster, Termine und To-dos
+                  // liegen darueber, die Schrift bleibt also lesbar.
+                  Positioned.fill(
+                    child: SonnenSchicht(
+                      lauf: widget.sonne,
+                      vonMinute: widget.startHour * 60,
+                      bisMinute: widget.endHour * 60,
+                    ),
+                  ),
+
                   // Stunden-Linien
                   ...List.generate(_totalHours, (i) {
                     return Positioned(

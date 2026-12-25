@@ -9,6 +9,7 @@ import '../app_colors.dart';
 import '../models/calendar_event.dart';
 import '../models/todo.dart';
 import '../models/yearly_checklist.dart';
+import '../models/sonnenlauf.dart';
 import '../services/daylight_service.dart';
 import '../services/departure_reminder_service.dart';
 import '../services/listen_service.dart';
@@ -212,8 +213,15 @@ class WeekScreenState extends State<WeekScreen> {
     _initStreams();
     _loadOverrides().then((_) => _loadIcsEvents());
     _checkYearlyChecklists();
-    DaylightService.loadSettings();
-    DaylightService.prefetchLocation();
+    DaylightService.sonneAn.addListener(_sonneGeaendert);
+    // Der Standort kommt erst nach ein paar Augenblicken. Danach einmal neu
+    // zeichnen, sonst bliebe der Kalender bis zur naechsten Beruehrung ohne
+    // Sonne — beim ersten Start, wenn noch nichts gemerkt ist.
+    DaylightService.loadSettings()
+        .then((_) => DaylightService.prefetchLocation())
+        .then((_) {
+      if (mounted) setState(() {});
+    });
     _loadBlockingCats();
     SnapState.snapNotifier.addListener(_onSnapChanged);
     SnapState.isDraggingNotifier.addListener(_onSnapChanged);
@@ -419,6 +427,20 @@ class WeekScreenState extends State<WeekScreen> {
       _icsEvents = GeraeteSchreiber.ohneZurueckgekommene(
           abruf.events.where(sichtbar).toList(), _events);
     });
+  }
+
+  // ── Sonnenstand ──────────────────────────────────────
+
+  /// Der Lauf der Sonne an diesem Tag, oder null.
+  ///
+  /// Wird bei jedem Bildlauf abgefragt — der Dienst merkt sich die
+  /// gerechneten Tage, hier steht also nur die Frage, ob ueberhaupt.
+  Sonnenlauf? _sonne(DateTime tag) => DaylightService.sonneAn.value
+      ? DaylightService.sonnenlauf(tag)
+      : null;
+
+  void _sonneGeaendert() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadOverrides() async {
@@ -1873,6 +1895,7 @@ class WeekScreenState extends State<WeekScreen> {
                                           tippModus: _inDerHand != null,
                                           onLeerTipp: _ausDerHand,
                                           onNeuerTermin: _neuerTerminBei,
+                                          sonne: _sonne(day),
                                         ),
                                       );
                                     }),
@@ -1991,6 +2014,7 @@ class WeekScreenState extends State<WeekScreen> {
                                         tippModus: _inDerHand != null,
                                         onLeerTipp: _ausDerHand,
                                         onNeuerTermin: _neuerTerminBei,
+                                        sonne: _sonne(_selectedDay),
                                       ),
                                     ),
                                   ],
@@ -2108,6 +2132,7 @@ class WeekScreenState extends State<WeekScreen> {
 
   @override
   void dispose() {
+    DaylightService.sonneAn.removeListener(_sonneGeaendert);
     _nowTimer?.cancel();
     SnapState.snapNotifier.removeListener(_onSnapChanged);
     SnapState.isDraggingNotifier.removeListener(_onSnapChanged);

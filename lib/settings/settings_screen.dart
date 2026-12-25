@@ -64,6 +64,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _hatSchluessel = false;
 
   List<String> _blockingAllDayCats = ['vacation'];
+  bool _sonneAn = true;
   int _daylightSunrise = 6;
   int _daylightSunset = 20;
 
@@ -829,6 +830,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _blockingAllDayCats =
           prefs.getStringList('blocking_allday_cats') ?? ['vacation'];
+      _sonneAn = prefs.getBool(DaylightService.sonneKey) ?? true;
       _daylightSunrise = prefs.getInt('daylight_sunrise') ?? 6;
       _daylightSunset = prefs.getInt('daylight_sunset') ?? 20;
     });
@@ -2320,6 +2322,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             );
           }),
+
+          const SizedBox(height: 12),
+
+          // Sonnenstand im Kalender
+          SwitchListTile(
+            secondary: const Icon(Icons.wb_twilight,
+                color: AppColors.primary, size: 22),
+            title: const Text('Sonnenstand zeigen',
+                style:
+                    TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+            subtitle: const Text(
+                'Hinter dem Tag ein Farbverlauf von Nacht über '
+                'Dämmerung zu Tageslicht',
+                style:
+                    TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+            value: _sonneAn,
+            activeThumbColor: AppColors.primary,
+            tileColor: AppColors.card,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8)),
+            onChanged: (an) {
+              setState(() => _sonneAn = an);
+              DaylightService.setSonneAn(an);
+            },
+          ),
+          if (_sonneAn && !DaylightService.hatStandort)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text(
+                'Noch kein Standort — bis das Handy einen hat, bleibt '
+                'der Kalender wie gewohnt dunkel.',
+                style:
+                    TextStyle(color: AppColors.textDisabled, fontSize: 11),
+              ),
+            ),
 
           const SizedBox(height: 12),
 
