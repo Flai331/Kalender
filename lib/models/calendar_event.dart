@@ -64,7 +64,7 @@ class CalendarEvent {
     required this.title,
     this.description = '',
     required this.startTime,
-    required this.endTime,
+    required DateTime endTime,
     this.isFixed = false,
     this.isAllDay = false,
     this.repeatType = RepeatType.none,
@@ -86,7 +86,17 @@ class CalendarEvent {
     this.icsSourceId,
     this.placeGroup,
     this.infoOnly = false,
-  })  : travelBeforeOverride = travelBeforeOverride,
+  })  :
+        // Ein Ende vor dem Anfang heisst "ueber Mitternacht": 18:00 bis
+        // 02:00 sind acht Stunden in die Nacht, keine minus sechzehn. Ohne
+        // das kam aus endTime - startTime eine negative Dauer, und der
+        // Block war im Kalender nur ein Streifen von 20 Pixeln. Gleiche
+        // Zeiten bleiben gleich (Dauer null), und das Zeichnen schneidet
+        // ohnehin am Tagesende ab und setzt am naechsten Tag fort.
+        endTime = endTime.isBefore(startTime)
+            ? endTime.add(const Duration(days: 1))
+            : endTime,
+        travelBeforeOverride = travelBeforeOverride,
         travelAfterOverride = travelAfterOverride,
         // Ohne Auflösung gilt der eigene Wert; ohne eigenen Wert nichts.
         travelMinutesBefore =

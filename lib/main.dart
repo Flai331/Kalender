@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:home_widget/home_widget.dart';
 import 'app_colors.dart';
 import 'db/app_database.dart';
@@ -153,6 +154,12 @@ class KalenderApp extends StatelessWidget {
       title: 'Kalender',
       debugShowCheckedModeBanner: false,
       theme: _buildDarkTheme(),
+      // Ohne das sind die Datums- und Uhrzeit-Dialoge englisch und die
+      // Woche faengt dort am Sonntag an - Flutter nimmt sonst en_US, egal
+      // was am Handy eingestellt ist.
+      locale: const Locale('de'),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('de'), Locale('en')],
       navigatorKey: navigatorKey,
       navigatorObservers: [FeedbackService.screenObserver],
       home: const MainScreen(),

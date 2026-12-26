@@ -166,9 +166,20 @@ class _EventEditScreenState extends State<EventEditScreen> {
           _endTime = _startTime.add(const Duration(hours: 1));
         }
       } else {
-        _endTime = dt;
+        // Ende vor dem Anfang heisst "ueber Mitternacht": wer um 18:00
+        // anfaengt und 02:00 als Ende waehlt, meint die Nacht darauf.
+        // Sonst stand im Kalender ein Termin mit negativer Dauer - ein
+        // Streifen von 20 Pixeln statt acht Stunden.
+        _endTime =
+            dt.isBefore(_startTime) ? dt.add(const Duration(days: 1)) : dt;
       }
     });
+    if (!isStart && _endTime != dt && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Endet am nächsten Tag'),
+        duration: Duration(seconds: 2),
+      ));
+    }
   }
 
   /// Der Termin, wie er gerade im Formular steht — noch ungespeichert.

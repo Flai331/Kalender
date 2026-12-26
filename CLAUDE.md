@@ -148,6 +148,26 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 ### Todo-Status-Dialog (todo_status_dialog.dart)
 - `_timeInfo()`: zeigt "HH:MM – HH:MM · N Min" wenn scheduledStartHour gesetzt, sonst "N Min geplant"
 
+## Über Mitternacht, und die Sprache der Dialoge
+
+- **Ein Ende vor dem Anfang heißt „in die Nacht".** Der Konstruktor von
+  `CalendarEvent` legt einen Tag drauf: 18:00 bis 02:00 sind acht Stunden,
+  keine minus sechzehn. Ohne das kam aus `endTime - startTime` eine negative
+  Dauer und der Block war im Kalender ein Streifen von 20 Pixeln (die untere
+  Schranke in `week_day_column`). Das Formular rechnet beim Auswählen
+  genauso und sagt „Endet am nächsten Tag"
+- Weil es im Konstruktor sitzt, kommen auch **alte, schon gespeicherte**
+  Termine beim Laden heil zurück — es braucht keine Wanderung der Daten
+- Gezeichnet war das immer schon richtig: `week_day_column` schneidet am
+  Tagesende ab und setzt am nächsten Tag als Fortsetzung fort
+- **Die App stellt die Sprache fest auf Deutsch** (`locale: Locale('de')` +
+  `GlobalMaterialLocalizations.delegates` in `main.dart`, Paket
+  `flutter_localizations`). Ohne das nimmt Flutter `en_US`, egal was am
+  Handy eingestellt ist: der Datums-Dialog hieß „Select date", und seine
+  Woche fing am **Sonntag** an
+
+Tests: `test/ueber_mitternacht_test.dart` (5).
+
 ## Bekannte Fallstricke
 
 | Problem | Ursache | Fix |
