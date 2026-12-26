@@ -3,18 +3,21 @@ package com.example.kalender
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -26,7 +29,6 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import es.antonborri.home_widget.HomeWidgetPlugin
 import org.json.JSONArray
 
@@ -87,68 +89,104 @@ fun AnstehendInhalt(context: Context, zeilen: List<AnstehendZeile>) {
         putExtra("from_widget", true)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(Color(0xFF1E1E2E))
-            .padding(12.dp)
-            .clickable(actionStartActivity(auf))
-    ) {
-        Text(
-            text = "Was ansteht",
-            style = TextStyle(
-                color = ColorProvider(Color.White),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-        )
-        Spacer(modifier = GlanceModifier.height(6.dp))
-        if (zeilen.isEmpty()) {
-            Text(
-                text = "Nichts in den nächsten 24 Stunden",
-                style = TextStyle(
-                    color = ColorProvider(Color(0xFF888888)),
-                    fontSize = 12.sp,
-                ),
-            )
-        } else {
-            zeilen.take(5).forEach { z ->
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+    // GlanceTheme nimmt ab Android 12 die Farben des Hintergrundbildes:
+    // auf dem Sperrbildschirm sieht das Widget damit aus, als gehoerte es
+    // dorthin, statt als dunkler Kasten aufzufallen.
+    GlanceTheme {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .appWidgetBackground()
+                .background(GlanceTheme.colors.widgetBackground)
+                .cornerRadius(24.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .clickable(actionStartActivity(auf))
+        ) {
+            Kopf()
+            Spacer(modifier = GlanceModifier.height(8.dp))
+            if (zeilen.isEmpty()) {
+                Text(
+                    text = "Nichts mehr vor",
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    ),
+                )
+            } else {
+                zeilen.take(5).forEachIndexed { i, z ->
+                    if (i > 0) Spacer(modifier = GlanceModifier.height(7.dp))
+                    Zeile(z, hervor = i == 0)
+                }
+                if (zeilen.size > 5) {
+                    Spacer(modifier = GlanceModifier.height(6.dp))
                     Text(
-                        text = z.zeit,
+                        text = "+ ${zeilen.size - 5} weitere",
                         style = TextStyle(
-                            color = ColorProvider(
-                                if (z.istTodo) Color(0xFF7C6AF7) else Color(0xFF69F0AE)
-                            ),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
+                            color = GlanceTheme.colors.onSurfaceVariant,
+                            fontSize = 11.sp,
                         ),
-                        maxLines = 1,
-                        modifier = GlanceModifier.width(78.dp),
-                    )
-                    Text(
-                        text = z.titel,
-                        style = TextStyle(
-                            color = ColorProvider(Color.White),
-                            fontSize = 13.sp,
-                        ),
-                        maxLines = 1,
                     )
                 }
             }
-            if (zeilen.size > 5) {
-                Text(
-                    text = "+ ${zeilen.size - 5} weitere",
-                    style = TextStyle(
-                        color = ColorProvider(Color(0xFF888888)),
-                        fontSize = 11.sp,
-                    ),
-                )
-            }
         }
+    }
+}
+
+/** Die Zeile ganz oben - klein und ruhig, der Inhalt soll auffallen. */
+@Composable
+private fun Kopf() {
+    Text(
+        text = "WAS ANSTEHT",
+        style = TextStyle(
+            color = GlanceTheme.colors.onSurfaceVariant,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+        ),
+    )
+}
+
+/**
+ * Ein Eintrag: Balken, Uhrzeit, Titel.
+ *
+ * Der Balken statt gefaerbter Schrift - die Uhrzeit bleibt so auch auf
+ * einem hellen Hintergrundbild lesbar, und das Auge findet die Spalte.
+ */
+@Composable
+private fun Zeile(z: AnstehendZeile, hervor: Boolean) {
+    Row(
+        modifier = GlanceModifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = GlanceModifier
+                .width(3.dp)
+                .height(if (hervor) 22.dp else 18.dp)
+                .cornerRadius(2.dp)
+                .background(
+                    if (z.istTodo) GlanceTheme.colors.primary
+                    else GlanceTheme.colors.secondary
+                )
+        ) {}
+        Spacer(modifier = GlanceModifier.width(9.dp))
+        Text(
+            text = z.zeit,
+            style = TextStyle(
+                color = GlanceTheme.colors.onSurfaceVariant,
+                fontSize = 11.sp,
+                fontWeight = if (hervor) FontWeight.Bold else FontWeight.Medium,
+            ),
+            maxLines = 1,
+            modifier = GlanceModifier.width(74.dp),
+        )
+        Text(
+            text = z.titel,
+            style = TextStyle(
+                color = GlanceTheme.colors.onSurface,
+                fontSize = if (hervor) 14.sp else 13.sp,
+                fontWeight = if (hervor) FontWeight.Medium else FontWeight.Normal,
+            ),
+            maxLines = 1,
+        )
     }
 }
 

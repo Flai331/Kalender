@@ -24,4 +24,5 @@
     android:initialKeyguardLayout="@layout/glance_default_loading_layout"
     android:description="@string/widget_anstehend"
     android:previewImage="@mipmap/ic_launcher"
+    android:previewLayout="@layout/anstehend_preview"
     android:widgetCategory="home_screen|keyguard" />

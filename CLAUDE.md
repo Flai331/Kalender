@@ -1505,8 +1505,23 @@ Tests: `test/sperr_uebersicht_test.dart` (15), `test/manifest_test.dart`.
 ### Das Widget „Was ansteht" (Sperrbildschirm und Startbildschirm)
 
 `AnstehendWidget.kt` (Glance) zeigt dieselben Zeilen wie die Übersicht:
-Zeit links, Titel rechts, To-dos in Lila, Termine in Grün, bis zu fünf plus
-„+ n weitere". Tippen öffnet die App.
+ein schmaler Balken in der Akzentfarbe, die Zeit, der Titel; bis zu fünf
+Einträge plus „+ n weitere". Der erste steht größer und fetter da — er ist
+der, um den es geht. Tippen öffnet die App.
+
+- **`GlanceTheme`** nimmt ab Android 12 die Farben des Hintergrundbildes
+  (`widgetBackground`, `onSurface`, `onSurfaceVariant`, `primary`). Auf dem
+  Sperrbildschirm sieht das Widget damit aus, als gehörte es dorthin,
+  statt als dunkler Kasten aufzufallen. Dazu `appWidgetBackground()` und
+  `cornerRadius(24.dp)`
+- Der **Balken** statt gefärbter Schrift: die Uhrzeit bleibt so auch auf
+  einem hellen Hintergrundbild lesbar
+- **Kein `defaultWeight()`** im Kopf — die Kopfzeile ist nur eine kleine
+  Beschriftung, und so bleibt das Widget bei Glance 1.0.0 auf den
+  Bausteinen, die sicher da sind
+- `android:previewLayout` zeigt in der Auswahl, wie es aussieht; das Bild
+  ist ein eigenes XML (`layout/anstehend_preview.xml`), Glance zeichnet es
+  nicht selbst
 
 - **`android:widgetCategory="home_screen|keyguard"`** in
   `res/xml/anstehend_widget_info.xml` — Hosts, die nach der Kategorie
