@@ -42,6 +42,24 @@ class IcsService {
   /// klingeln.
   static const String overriddenKey = 'overridden_ics_ids';
 
+  /// Einen ausgeblendeten Termin wieder zeigen.
+  ///
+  /// Ausblenden loescht drueben nichts - es merkt sich nur eine Kennung.
+  /// Sie wieder zu vergessen reicht: beim naechsten Lesen steht der Termin
+  /// wieder da.
+  static Future<void> wiederZeigen(String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final ids = (prefs.getStringList(overriddenKey) ?? const []).toList()
+      ..remove(id);
+    await prefs.setStringList(overriddenKey, ids);
+  }
+
+  /// Alle ausgeblendeten wieder zeigen.
+  static Future<void> alleWiederZeigen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(overriddenKey, const []);
+  }
+
   static Future<Set<String>> overriddenIds() async {
     final prefs = await SharedPreferences.getInstance();
     return (prefs.getStringList(overriddenKey) ?? const []).toSet();

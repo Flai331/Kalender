@@ -353,7 +353,10 @@ class WeekScreenState extends State<WeekScreen>
       _weekStart = _getWeekStart(_selectedDay);
       _initStreams();
     });
-    _loadIcsEvents();
+    // Erst die Ausgeblendeten, dann die Termine: beim Wechsel auf diese
+    // Ansicht kann in den Einstellungen gerade einer zurueckgeholt worden
+    // sein.
+    _loadOverrides().then((_) => _loadIcsEvents());
   }
 
   /// Von Hand aktualisieren.
@@ -475,10 +478,31 @@ class WeekScreenState extends State<WeekScreen>
     if (mounted) setState(() {});
   }
 
+  /// Welche Abo-Termine ausgeblendet sind.
+  ///
+  /// Ersetzt die Liste, statt sie zu ergaenzen: in den Einstellungen kann
+  /// einer wieder sichtbar gemacht worden sein, und der muss hier auch
+  /// wieder auftauchen.
   Future<void> _loadOverrides() async {
-    final prefs = await SharedPreferences.getInstance();
-    final ids = prefs.getStringList(_overriddenIcsKey) ?? [];
-    if (mounted) setState(() => _overriddenIcsIds.addAll(ids));
+    final ids = await IcsService.overriddenIds();
+    if (mounted) {
+      setState(() {
+        _overriddenIcsIds
+          ..clear()
+          ..addAll(ids);
+      });
+    }
+  }
+
+  /// Einen ausgeblendeten Termin wieder zeigen.
+  ///
+  /// Ausblenden loescht drueben nichts - es merkt sich nur eine Kennung.
+  /// Sie wieder zu vergessen reicht, damit der Termin beim naechsten
+  /// Lesen wieder dasteht.
+  Future<void> _wiederZeigen(String id) async {
+    _overriddenIcsIds.remove(id);
+    await _saveOverrides();
+    await _loadIcsEvents();
   }
 
   Future<void> _saveOverrides() async {
@@ -857,6 +881,16 @@ class WeekScreenState extends State<WeekScreen>
           setState(() {
             _icsEvents = _icsEvents.where((e) => e.id != event.id).toList();
           });
+          // Mit Rueckgaengig: ausgeblendet ist nicht geloescht, und wer
+          // danebengetippt hat, soll nicht in die Einstellungen muessen.
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${event.title} ausgeblendet'),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'Rückgängig',
+              onPressed: () => _wiederZeigen(event.id),
+            ),
+          ));
         }
         return;
       }

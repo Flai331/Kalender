@@ -148,6 +148,30 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 ### Todo-Status-Dialog (todo_status_dialog.dart)
 - `_timeInfo()`: zeigt "HH:MM – HH:MM · N Min" wenn scheduledStartHour gesetzt, sonst "N Min geplant"
 
+## Ausgeblendete Termine zurückholen
+
+„Ausblenden" an einem Abo- oder Handy-Termin **löscht drüben nichts**: es
+merkt sich nur die Kennung in `IcsService.overriddenKey`
+(`overridden_ics_ids`). Sie wieder zu vergessen reicht, damit der Termin
+beim nächsten Lesen wieder dasteht.
+
+- Direkt nach dem Ausblenden: **„Rückgängig"** in der Schnellmeldung
+  (5 Sekunden)
+- Später: **Einstellungen → „Ausgeblendete Termine"** mit Anzahl, Liste,
+  „Wieder zeigen" je Termin und „Alle wieder zeigen"
+- Den **Titel** gibt es dort nur, solange der Termin noch im
+  Viertelstunden-Puffer liegt; ein längst vergangener steht nur mit seiner
+  Kennung da. Zurückholen geht trotzdem
+- `WeekScreenState._loadOverrides()` **ersetzt** die Liste, statt sie zu
+  ergänzen, und `reload()` ruft es auf — sonst bliebe ein in den
+  Einstellungen zurückgeholter Termin weg, bis die App neu startet. Der
+  Wechsel auf die Wochenansicht ruft `reload()` schon immer
+- `IcsService.wiederZeigen(id)` / `alleWiederZeigen()` schreiben die Liste;
+  der Schlüssel liegt im `IcsService`, weil auch die Abfahrt-Erinnerung ihn
+  braucht
+
+Tests: `test/ausgeblendet_test.dart` (4).
+
 ## „Zum Kalender hinzufügen" aus einer anderen App (`services/einladung.dart`)
 
 Die Bahn-App, eine Mail mit `.ics`, ein Veranstaltungsplan: alle schicken

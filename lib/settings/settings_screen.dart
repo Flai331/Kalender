@@ -61,6 +61,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _abfahrtVorlauf = DepartureReminderService.defaultLeadMinutes;
   int _todoVorlauf = DepartureReminderService.defaultTodoMinutes;
   int _sperrStunden = SperrbildschirmService.stundenVorgabe;
+
+  /// Wie viele Termine gerade ausgeblendet sind. Null heisst: noch nicht
+  /// nachgesehen.
+  int? _versteckteAnzahl;
   bool _uebersichtAn = true;
   ReminderUrgency _abfahrtStufe = DepartureReminderService.defaultUrgency;
 
@@ -408,6 +412,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final an = await DepartureReminderService.istAn();
     final vorlauf = await DepartureReminderService.leadMinutes();
     final todoVorlauf = await DepartureReminderService.todoVorlauf();
+    final versteckte = (await IcsService.overriddenIds()).length;
     final sperrStunden = await SperrbildschirmService.stunden();
     final uebersichtAn = await SperrUebersicht.istAn();
     final stufe = await DepartureReminderService.urgency();
@@ -417,6 +422,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _abfahrtVorlauf = vorlauf;
       _todoVorlauf = todoVorlauf;
       _sperrStunden = sperrStunden;
+      _versteckteAnzahl = versteckte;
       _uebersichtAn = uebersichtAn;
       _abfahrtStufe = stufe;
     });
@@ -474,6 +480,108 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Nur einen: mehrere waeren ein Verteilproblem ohne Gewinn. Und nur
   /// beschreibbare — in ein Abonnement kann niemand schreiben, auch die
   /// Kalender-App des Handys nicht.
+  String get _versteckteZeile {
+    final n = _versteckteAnzahl;
+    if (n == null) return 'Wird nachgesehen …';
+    if (n == 0) return 'Keine — alle Termine sind sichtbar';
+    return n == 1
+        ? '1 Termin ist ausgeblendet'
+        : '$n Termine sind ausgeblendet';
+  }
+
+  /// Zeigt, was ausgeblendet ist, und holt es auf Wunsch zurueck.
+  ///
+  /// Den Titel gibt es nur, solange der Termin noch im Puffer liegt: ein
+  /// laengst vergangener steht dort nicht mehr, und dann bleibt die
+  /// Kennung. Zurueckholen geht trotzdem.
+  Future<void> _versteckteZeigen() async {
+    final ids = (await IcsService.overriddenIds()).toList();
+    if (!mounted) return;
+    if (ids.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Es ist nichts ausgeblendet'),
+        duration: Duration(seconds: 2),
+      ));
+      return;
+    }
+    final namen = <String, String>{};
+    try {
+      for (final e in await IcsService.gepufferteEvents()) {
+        namen[e.id] = e.title;
+      }
+    } catch (_) {
+      // Ohne Puffer eben nur die Kennungen.
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setzen) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: const Text('Ausgeblendete Termine',
+              style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                const Text(
+                  'Ausblenden löscht nichts — der Termin steht im '
+                  'Kalender drüben weiter. Hier holst du ihn zurück.',
+                  style: TextStyle(
+                      color: AppColors.textSecondary, fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+                for (final id in ids)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      namen[id] ?? 'Termin (nicht mehr im Puffer)',
+                      style: TextStyle(
+                          color: namen[id] == null
+                              ? AppColors.textSecondary
+                              : AppColors.textPrimary,
+                          fontSize: 14),
+                    ),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        await IcsService.wiederZeigen(id);
+                        setzen(() => ids.remove(id));
+                        if (!ctx.mounted) return;
+                        if (ids.isEmpty) Navigator.pop(ctx);
+                      },
+                      child: const Text('Wieder zeigen',
+                          style: TextStyle(color: AppColors.primary)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await IcsService.alleWiederZeigen();
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+              },
+              child: const Text('Alle wieder zeigen',
+                  style: TextStyle(color: AppColors.primary)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Schließen',
+                  style: TextStyle(color: AppColors.textSecondary)),
+            ),
+          ],
+        ),
+      ),
+    );
+    final uebrig = (await IcsService.overriddenIds()).length;
+    if (!mounted) return;
+    setState(() => _versteckteAnzahl = uebrig);
+  }
+
   Future<void> _zielWaehlen() async {
     final recht = await GeraeteKalenderService.rechtHolen();
     if (!mounted) return;
@@ -1782,6 +1890,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 actionLabel: GeraeteSchreiber.an ? 'Ändern' : 'Wählen',
                 actionColor: AppColors.primary,
                 onAction: _zielWaehlen,
+              ),
+              _ActionTile(
+                icon: Icons.visibility_off_outlined,
+                iconColor: AppColors.textSecondary,
+                title: 'Ausgeblendete Termine',
+                subtitle: _versteckteZeile,
+                actionLabel: 'Ansehen',
+                actionColor: AppColors.primary,
+                onAction: _versteckteZeigen,
               ),
               if (GeraeteSchreiber.an)
                 _ActionTile(
