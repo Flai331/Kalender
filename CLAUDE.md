@@ -1391,11 +1391,15 @@ Tests: `test/todo_verschieben_test.dart` (12).
 Was als Nächstes ansteht — Termine **und** eingeplante To-dos in einer Reihe,
 nach Zeit sortiert, als stille bleibende Meldung mit `InboxStyle`.
 
-- **Warum keine Widget-Datei.** Echte Sperrbildschirm-Widgets gibt es auf
-  Android-Telefonen nicht: Android hat sie mit 5.0 abgeschafft, und was
-  Samsung und Android 16 dort zeigen, ist dem Hersteller vorbehalten. Eine
-  Meldung mit `visibility: public` ist die einzige Stelle, an der eine App auf
-  dem **gesperrten** Bildschirm Text hinschreiben kann
+- **Zweimal dasselbe, an zwei Stellen.** Seit **Android 16** dürfen fremde
+  Widgets wieder auf den Sperrbildschirm (auf dem Pixel: der Streifen links
+  daneben, mit einem Wisch zu erreichen). Dieselben Zeilen gehen deshalb an
+  das Widget „Was ansteht" *und* in die Meldung. Wer kein Android 16 hat
+  oder den Streifen nicht nutzt, sieht die Meldung; beides geht einzeln an
+  und aus. Frueher stimmte das nicht: Android hatte Sperrbildschirm-Widgets
+  mit 5.0 abgeschafft, und bis Android 16 war eine Meldung mit
+  `visibility: public` die einzige Stelle, an der eine App dort Text
+  hinschreiben konnte
 - `zeilen()` ist reine Rechnung: Fenster 24 Stunden, `infoOnly` (fremder
   Dienstplan) bleibt draußen, Erledigtes und Ungeplantes auch. Was läuft,
   bleibt stehen, bis es vorbei ist; ein nie angefasstes To-do verschwindet
@@ -1414,7 +1418,29 @@ nach Zeit sortiert, als stille bleibende Meldung mit `InboxStyle`.
   `TodoLauf._nachziehen()` (Sperrbildschirm, Übersicht, Widget) und am Ende
   von `DepartureReminderService.scheduleAll()`
 
-Tests: `test/sperr_uebersicht_test.dart` (11).
+Tests: `test/sperr_uebersicht_test.dart` (13), `test/manifest_test.dart`.
+
+### Das Widget „Was ansteht" (Sperrbildschirm und Startbildschirm)
+
+`AnstehendWidget.kt` (Glance) zeigt dieselben Zeilen wie die Übersicht:
+Zeit links, Titel rechts, To-dos in Lila, Termine in Grün, bis zu fünf plus
+„+ n weitere". Tippen öffnet die App.
+
+- **`android:widgetCategory="home_screen|keyguard"`** in
+  `res/xml/anstehend_widget_info.xml` — Hosts, die nach der Kategorie
+  filtern, bieten nur an, was `keyguard` nennt; ohne das taucht es im
+  Streifen gar nicht erst auf. `not_keyguard` (API 36) wäre die
+  ausdrückliche Absage. Das To-do-Widget nennt es jetzt auch
+- **`android:initialLayout="@layout/glance_default_loading_layout"`** — das
+  Ladebild aus der Glance-Bibliothek. Ohne das steht beim Hinzufügen erst
+  einmal nichts da
+- Gefüttert über `WidgetService.anstehend()` mit **fertigen Zeilen** aus
+  `SperrUebersicht`: zweimal dieselbe Rechnung läuft früher oder später
+  auseinander. Der Schlüssel in den geteilten Daten heißt `anstehend_json`
+- **Offen:** wer den Streifen nicht hat, merkt davon nichts — das Widget
+  lässt sich dann nur auf den Startbildschirm legen
+- **Achtung:** auf dem Sperrbildschirm sind die Titel ohne Entsperren
+  lesbar. Gilt für die Meldung genauso
 
 ### Weckgenau stellen
 

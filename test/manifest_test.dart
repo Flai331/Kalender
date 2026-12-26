@@ -83,4 +83,39 @@ void main() {
           reason: 'ohne sie bleibt die Liste der Kalender leer');
     });
   });
+
+  group('Widgets', () {
+    final anstehend =
+        File('android/app/src/main/res/xml/anstehend_widget_info.xml')
+            .readAsStringSync();
+    final todos = File('android/app/src/main/res/xml/todo_widget_info.xml')
+        .readAsStringSync();
+
+    test('"Was ansteht" ist angemeldet', () {
+      expect(hat('.AnstehendWidgetReceiver'), isTrue,
+          reason: 'ohne Empfaenger steht das Widget in keiner Auswahl');
+      expect(manifest.contains('@xml/anstehend_widget_info'), isTrue);
+    });
+
+    test('beide duerfen auf den Sperrbildschirm', () {
+      // Seit Android 16 duerfen fremde Widgets wieder dorthin, auf dem
+      // Pixel in den Streifen links neben dem Sperrbildschirm. Hosts, die
+      // nach der Kategorie filtern, bieten nur an, was "keyguard"
+      // nennt - ohne das taucht es dort gar nicht erst auf.
+      for (final info in [anstehend, todos]) {
+        expect(info.contains('android:widgetCategory="home_screen|keyguard"'),
+            isTrue);
+        expect(info.contains('not_keyguard'), isFalse,
+            reason: 'das waere die ausdrueckliche Absage');
+      }
+    });
+
+    test('das Glance-Widget bekommt sein Ladebild', () {
+      // Ohne initialLayout steht beim Hinzufuegen erst einmal nichts da.
+      expect(
+          anstehend.contains(
+              'android:initialLayout="@layout/glance_default_loading_layout"'),
+          isTrue);
+    });
+  });
 }

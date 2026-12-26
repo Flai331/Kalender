@@ -8,19 +8,31 @@ import 'geraete_schreiber.dart';
 import 'ics_service.dart';
 import 'local_service.dart';
 import 'reminder_service.dart';
+import 'widget_service.dart';
 
 /// Eine Zeile der Uebersicht: wann, was, und ob es ein To-do ist.
-typedef Zeile = ({DateTime wann, String text, bool istTodo});
+///
+/// [text] ist beides in einer Zeile ("14:00  Zahnarzt") - so braucht es
+/// die Meldung. [zeit] und [titel] stehen zusaetzlich einzeln da, weil das
+/// Widget sie in zwei Spalten setzt.
+typedef Zeile = ({
+  DateTime wann,
+  String zeit,
+  String titel,
+  String text,
+  bool istTodo,
+});
 
 /// Was als naechstes ansteht - Termine und To-dos - auf dem
 /// Sperrbildschirm.
 ///
-/// **Warum eine Meldung und kein Widget.** Echte Sperrbildschirm-Widgets
-/// gibt es auf Android-Telefonen nicht: Android hat sie mit 5.0 abgeschafft,
-/// und was Samsung und Android 16 dort zeigen, ist dem Hersteller
-/// vorbehalten. Eine stille, bleibende Meldung mit `visibility: public` ist
-/// die Stelle, an der eine App auf dem gesperrten Bildschirm etwas
-/// hinschreiben kann - aufklappbar, mit bis zu [maxZeilen] Eintraegen.
+/// **Zweimal dasselbe, an zwei Stellen.** Seit Android 16 gibt es auf dem
+/// Pixel wieder einen Widget-Streifen links neben dem Sperrbildschirm -
+/// dafuer schreibt [aktualisieren] dieselben Zeilen ins Widget
+/// "Was ansteht". Wer das nicht hat oder nicht will, bekommt sie als
+/// stille, bleibende Meldung mit `visibility: public`, aufklappbar, mit bis
+/// zu [maxZeilen] Eintraegen. Das Widget haengt nicht am Schalter fuer die
+/// Meldung: beides geht einzeln.
 ///
 /// Getrennt von den Knoepfen zum Starten und Beenden: das hier ist zum
 /// Lesen, das andere zum Druecken.
@@ -99,7 +111,13 @@ class SperrUebersicht {
       if (!e.startTime.isBefore(bis)) continue;
       if (e.endTime.isBefore(jetzt)) continue;
       final wann = e.isAllDay ? 'ganztägig' : _wann(e.startTime, jetzt);
-      out.add((wann: e.startTime, text: '$wann  ${e.title}', istTodo: false));
+      out.add((
+        wann: e.startTime,
+        zeit: wann,
+        titel: e.title,
+        text: '$wann  ${e.title}',
+        istTodo: false,
+      ));
     }
 
     for (final t in todos) {
@@ -113,6 +131,8 @@ class SperrUebersicht {
       if (ende.isBefore(jetzt) && t.status == TodoStatus.pending) continue;
       out.add((
         wann: start,
+        zeit: _wann(start, jetzt),
+        titel: t.title,
         text: '${_wann(start, jetzt)}  ${t.title} (To-do)',
         istTodo: true,
       ));
@@ -181,14 +201,23 @@ class SperrUebersicht {
     DateTime? jetzt,
   }) async {
     try {
-      if (!await istAn()) {
-        await ReminderService.cancel(meldungsId);
-        return;
-      }
       final zeit = jetzt ?? DateTime.now();
       final alleTodos = todos ?? await LocalService.getAllTodos();
       final alleTermine = termine ?? await _termine();
       final alle = zeilen(alleTermine, alleTodos, zeit);
+
+      // Erst das Widget, dann die Meldung: seit Android 16 gibt es den
+      // Streifen links neben dem Sperrbildschirm wirklich, und der haengt
+      // nicht am Schalter fuer die Meldung.
+      await WidgetService.anstehend([
+        for (final z in alle)
+          {'zeit': z.zeit, 'titel': z.titel, 'istTodo': z.istTodo},
+      ]);
+
+      if (!await istAn()) {
+        await ReminderService.cancel(meldungsId);
+        return;
+      }
       if (alle.isEmpty) {
         // Nichts anzuzeigen heisst nichts anzeigen: eine Meldung
         // "nichts steht an" waere nur im Weg.

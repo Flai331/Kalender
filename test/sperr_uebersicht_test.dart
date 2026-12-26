@@ -120,6 +120,25 @@ void main() {
     });
   });
 
+  group('Fuers Widget', () {
+    test('stehen Zeit und Titel auch einzeln da', () {
+      final z = SperrUebersicht.zeilen(
+          [termin('Zahnarzt', 14)], [todo('Keller', stunde: 11)], jetzt);
+      expect(z.map((e) => e.zeit), ['11:00', '14:00']);
+      expect(z.map((e) => e.titel), ['Keller', 'Zahnarzt'],
+          reason: 'ohne "(To-do)" dahinter - das Widget faerbt die Zeit');
+    });
+
+    test('ganztaegig steht in der Zeitspalte', () {
+      final z = SperrUebersicht.zeilen(
+          [termin('Urlaub', 0, ganztag: true, dauer: 24 * 60)],
+          const [],
+          jetzt);
+      expect(z.single.zeit, 'ganztägig');
+      expect(z.single.titel, 'Urlaub');
+    });
+  });
+
   group('Die Ueberschrift', () {
     test('zaehlt beides, im Singular wie im Plural', () {
       final beides = SperrUebersicht.zeilen(

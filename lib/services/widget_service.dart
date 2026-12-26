@@ -10,6 +10,7 @@ import 'local_service.dart';
 class WidgetService {
   static const _appGroupId = 'group.com.example.kalender';
   static const _androidWidgetName = 'TodoWidgetReceiver';
+  static const _anstehendName = 'AnstehendWidgetReceiver';
 
   static bool get _supported => !kIsWeb && Platform.isAndroid;
 
@@ -34,6 +35,26 @@ class WidgetService {
           todayTodos: await LocalService.getTodosForDate(DateTime.now()));
     } catch (e) {
       FeedbackService.log('Widget nicht aktualisierbar: $e');
+    }
+  }
+
+  /// Fuettert das Widget "Was ansteht" - auch auf dem Sperrbildschirm.
+  ///
+  /// Seit Android 16 (QPR2) duerfen fremde Widgets wieder auf den
+  /// Sperrbildschirm, auf dem Pixel in den Streifen links davon. Das Widget
+  /// gibt es trotzdem auch fuer den Startbildschirm; es ist dasselbe.
+  ///
+  /// Nimmt fertige Zeilen statt Termine und To-dos: gerechnet hat das
+  /// SperrUebersicht schon, und zweimal dieselbe Rechnung laeuft frueher
+  /// oder spaeter auseinander. Wirft nie.
+  static Future<void> anstehend(List<Map<String, Object?>> zeilen) async {
+    if (!_supported) return;
+    try {
+      await HomeWidget.saveWidgetData<String>(
+          'anstehend_json', jsonEncode(zeilen));
+      await HomeWidget.updateWidget(androidName: _anstehendName);
+    } catch (e) {
+      FeedbackService.log('Widget "Was ansteht" nicht schreibbar: $e');
     }
   }
 

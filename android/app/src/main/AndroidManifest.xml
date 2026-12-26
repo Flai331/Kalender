@@ -73,6 +73,23 @@
         </receiver>
 
         <!-- Glance Todo Widget -->
+        <!-- Was als naechstes ansteht - Termine und To-dos.
+
+             Mit "keyguard" in anstehend_widget_info.xml: seit Android 16
+             duerfen fremde Widgets wieder auf den Sperrbildschirm, auf dem
+             Pixel in den Streifen links daneben. -->
+        <receiver
+            android:name=".AnstehendWidgetReceiver"
+            android:label="@string/widget_anstehend"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/anstehend_widget_info" />
+        </receiver>
+
         <receiver
             android:name=".TodoWidgetReceiver"
             android:exported="true">
