@@ -505,6 +505,12 @@ class IcsService {
 
   // ── ICS parsen ─────────────────────────────────────────────
 
+  /// Termine aus einem ICS-Text, so wie ihn eine andere App schickt.
+  ///
+  /// Fuer Einladungen aus einer Mail oder einem Anhang - dieselbe
+  /// Rechnung wie bei den Abos, nur ohne Kalender dahinter.
+  static List<CalendarEvent> ausText(String raw) => _parseIcs(raw);
+
   static List<CalendarEvent> _parseIcs(String raw,
       {String calendarName = '',
       int? calendarColor,

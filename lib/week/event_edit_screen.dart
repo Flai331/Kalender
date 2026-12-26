@@ -40,8 +40,21 @@ class EventEditScreen extends StatefulWidget {
   /// bleibt. Genau daher kamen die doppelten Termine.
   final bool drueben;
 
+  /// Ein Vorschlag von aussen: eine andere App hat "zum Kalender
+  /// hinzufuegen" geschickt.
+  ///
+  /// Fuellt das Formular aus, ist aber **kein** gespeicherter Termin: das
+  /// Formular bleibt ein neues, und wer nicht speichert, hat nichts
+  /// angelegt. Darum nicht [event] - damit wuerde ein Termin geaendert, den
+  /// es gar nicht gibt.
+  final CalendarEvent? vorlage;
+
   const EventEditScreen(
-      {super.key, this.event, this.start, this.drueben = false});
+      {super.key,
+      this.event,
+      this.start,
+      this.vorlage,
+      this.drueben = false});
 
   @override
   State<EventEditScreen> createState() => _EventEditScreenState();
@@ -91,7 +104,11 @@ class _EventEditScreenState extends State<EventEditScreen> {
   @override
   void initState() {
     super.initState();
-    final e = widget.event;
+    // Zum Ausfuellen zaehlt auch ein Vorschlag von aussen; fuer alles,
+    // was an einem gespeicherten Termin haengt (Fahrzeiten, Ziel-Kalender,
+    // Freigabe), zaehlt nur der echte.
+    final e = widget.event ?? widget.vorlage;
+    final echt = widget.event;
     _titleCtrl = TextEditingController(text: e?.title ?? '');
     _descCtrl = TextEditingController(text: e?.description ?? '');
     _addressCtrl = TextEditingController(text: e?.address ?? '');
@@ -100,20 +117,21 @@ class _EventEditScreenState extends State<EventEditScreen> {
     _category = e?.category ?? CategoryService.fallbackKey;
     _isFixed = e?.isFixed ?? false;
     _repeatType = e?.repeatType ?? RepeatType.none;
-    _travelBefore = e?.travelBeforeOverride;
-    _travelAfter = e?.travelAfterOverride;
+    _travelBefore = echt?.travelBeforeOverride;
+    _travelAfter = echt?.travelAfterOverride;
     // Was ohne eigene Angabe gelten wuerde — fuer die Beschriftung der
     // Vorgabe-Schaltflaeche. Ein neuer Termin landet im eigenen Kalender.
-    _inherited = e != null
-        ? TravelService.inheritedFor(e)
+    _inherited = echt != null
+        ? TravelService.inheritedFor(echt)
         : TravelService.calendarTimes(TravelService.ownCalendarId);
     _placeGroup = e?.placeGroup;
     _infoOnly = e?.infoOnly ?? false;
     // Nichts Eigenes gespeichert heisst: wie bisher, naemlich erlaubt.
-    _todoRein = e == null ? true : (TodoFreigabe.fuerTermin(e.id) ?? true);
-    _zielWahl = e == null || GeraeteSchreiber.folgtVorgabe(e.id)
+    _todoRein =
+        echt == null ? true : (TodoFreigabe.fuerTermin(echt.id) ?? true);
+    _zielWahl = echt == null || GeraeteSchreiber.folgtVorgabe(echt.id)
         ? null
-        : (GeraeteSchreiber.zielFuer(e.id) ?? '');
+        : (GeraeteSchreiber.zielFuer(echt.id) ?? '');
     unawaited(_ladeHandyKalender());
     if (widget.drueben) unawaited(_ladeDrueben());
     _ladeGruppen();

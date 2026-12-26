@@ -11,6 +11,7 @@ import 'models/todo.dart';
 import 'services/backup_service.dart';
 import 'services/departure_reminder_service.dart';
 import 'services/fahrtplaner.dart';
+import 'services/einladung.dart';
 import 'services/feedback_service.dart';
 import 'services/listen_service.dart';
 import 'services/local_service.dart';
@@ -231,6 +232,8 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     _setupWidgetListener();
+    // "Zum Kalender hinzufuegen" aus einer anderen App.
+    Einladung.start(navigatorKey);
     IsolateNameServer.removePortNameMapping(
         SperrbildschirmService.portName);
     IsolateNameServer.registerPortWithName(

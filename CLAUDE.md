@@ -148,6 +148,39 @@ Verschiebt überfällige pending Todos automatisch nach vorne:
 ### Todo-Status-Dialog (todo_status_dialog.dart)
 - `_timeInfo()`: zeigt "HH:MM – HH:MM · N Min" wenn scheduledStartHour gesetzt, sonst "N Min geplant"
 
+## „Zum Kalender hinzufügen" aus einer anderen App (`services/einladung.dart`)
+
+Die Bahn-App, eine Mail mit `.ics`, ein Veranstaltungsplan: alle schicken
+dieselbe Absicht los, und Android fragt, welche App sie bekommt. Damit die
+eigene dort überhaupt in der Auswahl steht (neben Outlook und dem
+Google-Kalender), meldet das Manifest an:
+
+- `ACTION_INSERT` **und** `ACTION_INSERT_OR_EDIT` mit dem Typ
+  `vnd.android.cursor.dir/event` — ohne den Typ fragt Android gar nicht
+  erst. Zeiten kommen in `CalendarContract.EXTRA_EVENT_BEGIN_TIME` /
+  `EXTRA_EVENT_END_TIME`, der Rest in `Events.TITLE`, `EVENT_LOCATION`,
+  `DESCRIPTION`
+- `ACTION_VIEW` und `ACTION_SEND` mit `text/calendar` für `.ics`-Dateien.
+  `MainActivity.icsText()` liest den Strom, `IcsService.ausText()` macht
+  Termine daraus — dieselbe Rechnung wie bei den Abos
+
+**Der kalte Start ist der Fallstrick.** Beim ersten Öffnen läuft
+`configureFlutterEngine`, **bevor** Dart seinen Empfänger gesetzt hat.
+Darum merkt sich `MainActivity` die Einladung *und* schickt sie sofort los;
+gelöscht wird sie erst, wenn Dart den Empfang bestätigt
+(`MethodChannel.Result.success`). Dart fragt beim Start zusätzlich einmal
+mit `offene` nach. `onNewIntent` deckt den Fall ab, dass die App schon
+läuft.
+
+**Gespeichert wird nichts von selbst.** Das Formular geht ausgefüllt auf
+(`EventEditScreen(vorlage: ...)`); wer nicht speichert, hat nichts angelegt.
+`vorlage` ist bewusst nicht `event`: mit `event` würde ein Termin
+geändert, den es gar nicht gibt. Alles, was an einem *gespeicherten* Termin
+hängt (Fahrzeiten, Ziel-Kalender, To-do-Freigabe), liest `initState`
+weiter aus `widget.event`, nicht aus der Vorlage.
+
+Tests: `test/einladung_test.dart` (7).
+
 ## Über Mitternacht, und die Sprache der Dialoge
 
 - **Ein Ende vor dem Anfang heißt „in die Nacht".** Der Konstruktor von

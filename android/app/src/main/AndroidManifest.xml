@@ -58,6 +58,27 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="kalender" />
             </intent-filter>
+            <!-- "Zum Kalender hinzufuegen" aus einer anderen App.
+
+                 Genau diese beiden Aktionen melden auch Outlook und der
+                 Google-Kalender an; ohne sie taucht die App in der Auswahl
+                 gar nicht erst auf. Die Zeiten kommen in den Extras von
+                 CalendarContract. -->
+            <intent-filter>
+                <action android:name="android.intent.action.INSERT" />
+                <action android:name="android.intent.action.INSERT_OR_EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="vnd.android.cursor.dir/event" />
+            </intent-filter>
+            <!-- Eine Einladung als Datei: .ics aus einer Mail oder einem
+                 Anhang, geoeffnet oder geteilt. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="text/calendar" />
+            </intent-filter>
         </activity>
 
         <!-- Homescreen Widget -->
