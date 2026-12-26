@@ -139,6 +139,28 @@ void main() {
     });
   });
 
+  group('Nur To-dos', () {
+    test('laesst die Termine weg', () {
+      final z = SperrUebersicht.zeilen(
+        [termin('Zahnarzt', 14), termin('Team', 10)],
+        [todo('Keller', stunde: 11)],
+        jetzt,
+        nurTodos: true,
+      );
+      expect(z.map((e) => e.text), ['11:00  Keller (To-do)']);
+    });
+
+    test('ist die Vorgabe', () async {
+      SharedPreferences.setMockInitialValues({});
+      expect(await SperrUebersicht.nurTodos(), isTrue,
+          reason: 'auf dem Sperrbildschirm geht es um das, was zu tun ist');
+
+      SharedPreferences.setMockInitialValues(
+          {SperrUebersicht.prefNurTodos: false});
+      expect(await SperrUebersicht.nurTodos(), isFalse);
+    });
+  });
+
   group('Die Ueberschrift', () {
     test('zaehlt beides, im Singular wie im Plural', () {
       final beides = SperrUebersicht.zeilen(

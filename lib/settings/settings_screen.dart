@@ -66,6 +66,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// nachgesehen.
   int? _versteckteAnzahl;
   bool _uebersichtAn = true;
+  bool _nurTodos = true;
   ReminderUrgency _abfahrtStufe = DepartureReminderService.defaultUrgency;
 
   bool _fahrzeitAn = true;
@@ -415,6 +416,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final versteckte = (await IcsService.overriddenIds()).length;
     final sperrStunden = await SperrbildschirmService.stunden();
     final uebersichtAn = await SperrUebersicht.istAn();
+    final nurTodos = await SperrUebersicht.nurTodos();
     final stufe = await DepartureReminderService.urgency();
     if (!mounted) return;
     setState(() {
@@ -424,6 +426,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _sperrStunden = sperrStunden;
       _versteckteAnzahl = versteckte;
       _uebersichtAn = uebersichtAn;
+      _nurTodos = nurTodos;
       _abfahrtStufe = stufe;
     });
   }
@@ -2221,6 +2224,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'Was als Nächstes ansteht — Termine und eingeplante '
                     'To-dos in einer stillen Meldung, aufklappbar. Echte '
                     'Sperrbildschirm-Widgets gibt es auf Android nicht.',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
+              ),
+              SwitchListTile(
+                value: _nurTodos,
+                onChanged: !_uebersichtAn
+                    ? null
+                    : (nur) async {
+                        setState(() => _nurTodos = nur);
+                        await SperrUebersicht.setNurTodos(nur);
+                        if (!mounted) return;
+                        _gespeichert();
+                      },
+                activeThumbColor: AppColors.primary,
+                secondary: const Icon(Icons.checklist_outlined,
+                    color: AppColors.accent, size: 22),
+                title: const Text('Dort nur To-dos',
+                    style: TextStyle(color: AppColors.textPrimary,
+                        fontSize: 14)),
+                subtitle: const Text(
+                    'Ohne Termine — auf dem Sperrbildschirm geht es um '
+                    'das, was als Nächstes zu tun ist. Aus: Termine '
+                    'stehen mit dabei.',
                     style: TextStyle(
                         color: AppColors.textSecondary, fontSize: 12)),
               ),

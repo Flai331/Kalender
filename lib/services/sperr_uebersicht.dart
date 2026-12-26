@@ -42,6 +42,13 @@ class SperrUebersicht {
   /// Ob die Uebersicht gezeigt wird.
   static const prefAn = 'sperr_uebersicht_an';
 
+  /// Ob nur To-dos dastehen - ohne Termine. Vorgabe: ja.
+  ///
+  /// Auf dem Sperrbildschirm geht es um das, was man gleich tun soll;
+  /// die Termine stehen ohnehin im Kalender. Wer beides will, schaltet
+  /// es in den Einstellungen um.
+  static const prefNurTodos = 'sperr_uebersicht_nur_todos';
+
   /// Wie weit nach vorn sie schaut.
   static const vorschau = Duration(hours: 24);
 
@@ -62,6 +69,17 @@ class SperrUebersicht {
   static Future<void> setAn(bool an) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(prefAn, an);
+    await aktualisieren();
+  }
+
+  static Future<bool> nurTodos() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(prefNurTodos) ?? true;
+  }
+
+  static Future<void> setNurTodos(bool nur) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(prefNurTodos, nur);
     await aktualisieren();
   }
 
@@ -102,11 +120,11 @@ class SperrUebersicht {
   /// vorbei ist.
   static List<Zeile> zeilen(
       List<CalendarEvent> termine, List<Todo> todos, DateTime jetzt,
-      {Duration? fenster}) {
+      {Duration? fenster, bool nurTodos = false}) {
     final bis = jetzt.add(fenster ?? vorschau);
     final out = <Zeile>[];
 
-    for (final e in termine) {
+    for (final e in nurTodos ? const <CalendarEvent>[] : termine) {
       if (e.infoOnly) continue;
       if (!e.startTime.isBefore(bis)) continue;
       if (e.endTime.isBefore(jetzt)) continue;
@@ -204,7 +222,8 @@ class SperrUebersicht {
       final zeit = jetzt ?? DateTime.now();
       final alleTodos = todos ?? await LocalService.getAllTodos();
       final alleTermine = termine ?? await _termine();
-      final alle = zeilen(alleTermine, alleTodos, zeit);
+      final alle = zeilen(alleTermine, alleTodos, zeit,
+          nurTodos: await nurTodos());
 
       // Erst das Widget, dann die Meldung: seit Android 16 gibt es den
       // Streifen links neben dem Sperrbildschirm wirklich, und der haengt

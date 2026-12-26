@@ -1481,6 +1481,11 @@ nach Zeit sortiert, als stille bleibende Meldung mit `InboxStyle`.
   Dienstplan) bleibt draußen, Erledigtes und Ungeplantes auch. Was läuft,
   bleibt stehen, bis es vorbei ist; ein nie angefasstes To-do verschwindet
   nach seiner geplanten Dauer
+- **Nur To-dos, als Vorgabe** (`sperr_uebersicht_nur_todos`, Vorgabe an):
+  auf dem Sperrbildschirm geht es um das, was als Nächstes zu tun ist —
+  die Termine stehen ohnehin im Kalender. In den Einstellungen umschaltbar;
+  aus heißt: Termine stehen mit dabei. Gilt für die Meldung **und** das
+  Widget, denn beide bekommen dieselben Zeilen
 - Höchstens `maxZeilen` (6) Einträge, der Rest als „und n weitere" in der
   `summaryText`-Zeile — mehr zeigt Android in einer aufgeklappten Meldung
   ohnehin nicht
@@ -1495,7 +1500,7 @@ nach Zeit sortiert, als stille bleibende Meldung mit `InboxStyle`.
   `TodoLauf._nachziehen()` (Sperrbildschirm, Übersicht, Widget) und am Ende
   von `DepartureReminderService.scheduleAll()`
 
-Tests: `test/sperr_uebersicht_test.dart` (13), `test/manifest_test.dart`.
+Tests: `test/sperr_uebersicht_test.dart` (15), `test/manifest_test.dart`.
 
 ### Das Widget „Was ansteht" (Sperrbildschirm und Startbildschirm)
 
