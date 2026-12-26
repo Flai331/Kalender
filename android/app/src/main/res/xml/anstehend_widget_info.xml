@@ -2,17 +2,26 @@
 <!-- "home_screen|keyguard": seit Android 16 duerfen fremde Widgets wieder
      auf den Sperrbildschirm. Hosts, die nach der Kategorie filtern, bieten
      nur Widgets an, die sie nennen - ohne "keyguard" taucht es im Streifen
-     links neben dem Sperrbildschirm gar nicht erst auf. -->
+     links neben dem Sperrbildschirm gar nicht erst auf.
+
+     initialKeyguardLayout gehoert dazu: die Doku sagt dazu "nur noetig,
+     wenn das Widget auf dem Keyguard erscheinen darf" - ohne es brach das
+     Hinzufuegen im Streifen mit "Widget konnte nicht hinzugefuegt werden"
+     ab. Mindestmasse klein halten: passt das Widget nicht in die Zelle des
+     Hosts, lehnt der es mit derselben Meldung ab. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="250dp"
-    android:minHeight="110dp"
+    android:minWidth="110dp"
+    android:minHeight="40dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
-    android:minResizeWidth="180dp"
-    android:minResizeHeight="80dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeWidth="400dp"
+    android:maxResizeHeight="300dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:initialKeyguardLayout="@layout/glance_default_loading_layout"
     android:description="@string/widget_anstehend"
     android:previewImage="@mipmap/ic_launcher"
     android:widgetCategory="home_screen|keyguard" />

@@ -1513,9 +1513,21 @@ Zeit links, Titel rechts, To-dos in Lila, Termine in Grün, bis zu fünf plus
   filtern, bieten nur an, was `keyguard` nennt; ohne das taucht es im
   Streifen gar nicht erst auf. `not_keyguard` (API 36) wäre die
   ausdrückliche Absage. Das To-do-Widget nennt es jetzt auch
-- **`android:initialLayout="@layout/glance_default_loading_layout"`** — das
-  Ladebild aus der Glance-Bibliothek. Ohne das steht beim Hinzufügen erst
-  einmal nichts da
+- **`android:initialLayout`** *und* **`android:initialKeyguardLayout`**,
+  beide auf `@layout/glance_default_loading_layout` — das Ladebild aus der
+  Glance-Bibliothek. Ohne das erste steht beim Hinzufügen erst einmal
+  nichts da; **ohne das zweite brach das Hinzufügen im Streifen ganz ab**
+  („Widget konnte nicht hinzugefügt werden"). Die Doku nennt es „nur
+  nötig, wenn das Widget auf dem Keyguard erscheinen darf" — genau das ist
+  hier der Fall
+- **Mindestmaße klein halten** (110×40 dp): passt das Widget nicht in die
+  Zelle des Hosts, lehnt der es mit derselben Meldung ab. Die Wunschgröße
+  steht in `targetCellWidth/Height`
+- **Das Lesen der Daten darf nicht werfen.** Fliegt in `provideGlance`
+  etwas, kommt es nie zu `provideContent`, und es steht für immer
+  „Wird geladen …" da. Auf einem Gerät, das seit dem Einschalten noch
+  nicht entsperrt war, sind die Daten der App gar nicht lesbar — dann eben
+  eine leere Liste
 - Gefüttert über `WidgetService.anstehend()` mit **fertigen Zeilen** aus
   `SperrUebersicht`: zweimal dieselbe Rechnung läuft früher oder später
   auseinander. Der Schlüssel in den geteilten Daten heißt `anstehend_json`

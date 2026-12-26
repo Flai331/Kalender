@@ -41,9 +41,17 @@ import org.json.JSONArray
 class AnstehendWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val prefs = HomeWidgetPlugin.getData(context)
-        val json = prefs.getString("anstehend_json", "[]") ?: "[]"
-        val zeilen = lies(json)
+        // Lesen darf nicht werfen: fliegt hier etwas, kommt es nie zu
+        // provideContent, und auf dem Sperrbildschirm steht fuer immer
+        // "Wird geladen...". Auf einem Geraet, das seit dem Einschalten
+        // noch nicht entsperrt war, sind die Daten der App gar nicht
+        // lesbar - dann eben eine leere Liste.
+        val zeilen = try {
+            val prefs = HomeWidgetPlugin.getData(context)
+            lies(prefs.getString("anstehend_json", "[]") ?: "[]")
+        } catch (e: Exception) {
+            emptyList()
+        }
 
         provideContent {
             AnstehendInhalt(context, zeilen)

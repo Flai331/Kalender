@@ -39,9 +39,14 @@ import org.json.JSONObject
 class TodoWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val prefs = HomeWidgetPlugin.getData(context)
-        val todosJson = prefs.getString("todos_json", "{}") ?: "{}"
-        val grouped = parseGrouped(todosJson)
+        // Lesen darf nicht werfen - sonst bleibt das Widget fuer immer
+        // bei "Wird geladen...". Siehe AnstehendWidget.
+        val grouped = try {
+            val prefs = HomeWidgetPlugin.getData(context)
+            parseGrouped(prefs.getString("todos_json", "{}") ?: "{}")
+        } catch (e: Exception) {
+            emptyMap()
+        }
 
         provideContent {
             WidgetContent(context, grouped)

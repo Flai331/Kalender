@@ -110,12 +110,20 @@ void main() {
       }
     });
 
-    test('das Glance-Widget bekommt sein Ladebild', () {
-      // Ohne initialLayout steht beim Hinzufuegen erst einmal nichts da.
-      expect(
-          anstehend.contains(
-              'android:initialLayout="@layout/glance_default_loading_layout"'),
-          isTrue);
+    test('beide Glance-Widgets bekommen ihr Ladebild', () {
+      // Ohne initialLayout steht beim Hinzufuegen erst einmal nichts da -
+      // und ohne initialKeyguardLayout brach das Hinzufuegen im Streifen
+      // neben dem Sperrbildschirm ganz ab ("Widget konnte nicht
+      // hinzugefuegt werden").
+      for (final info in [anstehend, todos]) {
+        for (final art in ['initialLayout', 'initialKeyguardLayout']) {
+          expect(
+              info.contains(
+                  'android:$art="@layout/glance_default_loading_layout"'),
+              isTrue,
+              reason: '$art fehlt');
+        }
+      }
     });
   });
 }
