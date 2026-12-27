@@ -131,6 +131,64 @@ class Fahrtplaner {
     return g == null ? null : mitRuestzeit(g.minuten);
   }
 
+  /// Vergisst, was zu einer Kennung gemerkt ist - fuer "neu rechnen" an
+  /// einem einzelnen Termin.
+  static Future<void> vergessenFuer(String id) async {
+    if (_zeiten.remove(id) != null) await _sichern();
+  }
+
+  /// Rechnet die Fahrzeit zu einem einzelnen Termin oder To-do neu.
+  ///
+  /// Die gemerkte Zahl erneuert sich sonst erst, wenn sie zu alt ist oder
+  /// man woanders steht (siehe [_taugt]) - wer sie jetzt wissen will,
+  /// kommt hier heraus. Null heisst: es kam keine zustande, etwa weil der
+  /// Termin zu weit weg ist, kein Standort da war oder die Adresse nicht
+  /// gefunden wurde.
+  static Future<Gemerkt?> neuRechnen({
+    CalendarEvent? event,
+    Todo? todo,
+    DateTime? jetzt,
+  }) async {
+    final id = event?.id ?? todo?.id;
+    if (id == null) return null;
+    await vergessenFuer(id);
+    await aktualisieren(
+      events: event == null ? const [] : [event],
+      todos: todo == null ? const [] : [todo],
+      now: jetzt ?? DateTime.now(),
+      aufraeumen: false,
+    );
+    return _zeiten[id];
+  }
+
+  /// Steht schon ein Punkt zu dieser Adresse? Null heisst: noch nicht
+  /// nachgeschlagen, oder nicht gefunden - beides sieht von hier gleich
+  /// aus, denn ein Fehlschlag wird nicht gemerkt (er kann am Netz gelegen
+  /// haben, und dann waere er beim naechsten Mal keiner mehr).
+  static Ziel? ortBekannt(String? adresse) {
+    final a = adresse?.trim() ?? '';
+    return a.isEmpty ? null : _orte[a];
+  }
+
+  /// Schlaegt eine Adresse nach und merkt sie sich. Null heisst: nichts
+  /// gefunden. Wirft nie.
+  static Future<Ziel?> ortSuchen(String? adresse) async {
+    final a = adresse?.trim() ?? '';
+    if (a.isEmpty) return null;
+    final da = _orte[a];
+    if (da != null) return da;
+    try {
+      final neu = await (zielWeg ?? Zielsuche.suchenOderNull)(a);
+      if (neu == null) return null;
+      _orte[a] = neu;
+      await _sichern();
+      return neu;
+    } catch (e) {
+      FeedbackService.log('Ort nicht aufloesbar: $e');
+      return null;
+    }
+  }
+
   /// Alles Gemerkte auf einmal — fuer [DepartureReminderService.plan], das
   /// rein gerechnet bleiben soll und darum nichts selbst nachschlaegt.
   static Map<String, Gemerkt> alle() => Map.unmodifiable(_zeiten);
@@ -263,6 +321,7 @@ class Fahrtplaner {
     required List<CalendarEvent> events,
     required List<Todo> todos,
     required DateTime now,
+    bool aufraeumen = true,
   }) async {
     try {
       if (!await istAn()) return null;
@@ -308,7 +367,9 @@ class Fahrtplaner {
         gerechnet++;
       }
 
-      _aufraeumen(events: events, todos: todos);
+      // Nur beim Durchgang ueber alles: wer fuer einen einzelnen Termin
+      // rechnet, haette hier sonst das Gemerkte aller anderen weggeraeumt.
+      if (aufraeumen) _aufraeumen(events: events, todos: todos);
       await _sichern();
       return gerechnet;
     } catch (e) {

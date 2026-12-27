@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../app_colors.dart';
+import '../week/ort_zeile.dart';
 import '../models/todo.dart';
 import '../services/local_service.dart';
 
@@ -103,6 +104,11 @@ class _TodoStatusDialogState extends State<TodoStatusDialog> {
                   style: const TextStyle(
                       color: AppColors.textSecondary, fontSize: 13),
                 ),
+                // Nur, wenn ein Ort dransteht: ein To-do ohne Ziel braucht
+                // den Hinweis nicht, dass es keines hat.
+                if ((widget.todo.address ?? '').trim().isNotEmpty)
+                  OrtZeile(
+                      id: widget.todo.id, adresse: widget.todo.address),
                 if (_subTasks.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   const Divider(color: AppColors.divider),

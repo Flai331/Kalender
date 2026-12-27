@@ -33,6 +33,7 @@ import '../widgets/feedback_button.dart';
 import '../week/event_status_dialog.dart';
 import '../week/fahrzeit_zeile.dart';
 import '../services/navi.dart';
+import '../week/ort_zeile.dart';
 import '../week/event_edit_screen.dart';
 import '../week/todo_blatt.dart';
 import '../week/todo_freigabe_zeile.dart';
@@ -380,12 +381,17 @@ class WeekScreenState extends State<WeekScreen>
     final messenger = ScaffoldMessenger.of(context);
     try {
       final fehler = await _loadIcsEvents();
-      unawaited(DepartureReminderService.scheduleAll());
+      // Der Knopf frischt auch die gerechneten An- und Abfahrtszeiten auf.
+      // Von selbst erneuern sie sich erst, wenn sie zu alt sind oder man
+      // woanders steht - wer hier drueckt, will den Stand von jetzt.
+      final fahrzeiten = await Fahrtplaner.istAn();
+      if (fahrzeiten) await Fahrtplaner.vergessen();
+      await DepartureReminderService.scheduleAll();
       if (!mounted) return;
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
-          content: Text(_abrufText(fehler),
+          content: Text(_abrufText(fehler, fahrzeiten: fahrzeiten),
               style: const TextStyle(color: Colors.white)),
           backgroundColor:
               fehler.isEmpty ? AppColors.card : AppColors.fixedTag,
@@ -396,12 +402,13 @@ class WeekScreenState extends State<WeekScreen>
     }
   }
 
-  String _abrufText(List<IcsSource> fehler) {
+  String _abrufText(List<IcsSource> fehler, {bool fahrzeiten = false}) {
+    final fahrt = fahrzeiten ? ' Fahrzeiten neu gerechnet.' : '';
     if (fehler.isEmpty) {
       final n = _icsEvents.length;
-      if (_icsSources.isEmpty) return 'Aktualisiert.';
+      if (_icsSources.isEmpty) return 'Aktualisiert.$fahrt';
       return 'Aktualisiert — $n Abo-${n == 1 ? "Termin" : "Termine"} '
-          'in dieser Ansicht.';
+          'in dieser Ansicht.$fahrt';
     }
     final namen = fehler.map(IcsService.quellenName).join(', ');
     return 'Keine Antwort von: $namen. Der letzte Stand bleibt stehen.';
@@ -827,6 +834,10 @@ class WeekScreenState extends State<WeekScreen>
                     height: 1.6),
               ),
               _kalenderZeile(event),
+              // Der Ort und ob er gefunden wurde: ohne ihn gibt es weder
+              // Fahrzeit noch Navigation, und das sah man dem Blatt
+              // vorher nicht an.
+              OrtZeile(id: event.id, adresse: event.address),
               // Was an An- und Abfahrt haengt: vorher sah man das erst,
               // wenn man den Knopf drueckte.
               FahrzeitZeile(

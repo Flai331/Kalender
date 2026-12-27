@@ -1940,6 +1940,46 @@ dasteht).
 Tests: `test/navi_test.dart` (12), `test/manifest_test.dart`
 („Nach Karten-Apps fragen").
 
+## Der Ort im Blatt, und ob er gefunden wurde (`week/ort_zeile.dart`)
+
+Ein Termin **ohne** Ort sah im Blatt genauso aus wie einer, dessen Adresse
+niemand findet: beide enden bei „Keine An-/Abfahrt", aber nur einer davon
+lässt sich beheben. `OrtZeile` steht darum in beiden Termin-Blättern und
+im To-do-Blatt und sagt, woran man ist:
+
+| Zeichen | Lage |
+|---|---|
+| grün „Ort gefunden" | ein Punkt ist bekannt — Fahrzeit und Navigation gehen |
+| gelb „Noch nicht nachgeschlagen" | antippen schlägt nach (`Fahrtplaner.ortSuchen`) |
+| rot „Nicht gefunden" | die Fahrzeit bleibt bei der eingestellten Zahl |
+| grau „Kein Ort" | ohne ihn gibt es weder Fahrzeit noch Navigation |
+
+- Der Punkt kommt aus `Navi.punkt(id, adresse)` (der schon gerechneten
+  Fahrt) oder aus `Fahrtplaner.ortBekannt(adresse)` (dem Ortsspeicher)
+- **Ein Fehlschlag wird nicht gemerkt**: er kann am Netz gelegen haben.
+  „Nicht gefunden" gilt darum nur für diesen einen Versuch; beim nächsten
+  Öffnen steht wieder „noch nicht nachgeschlagen"
+- Im To-do-Blatt nur, wenn ein Ort dransteht
+
+## Gerechnete Fahrzeiten auffrischen
+
+Sie erneuern sich von selbst erst, wenn sie zu alt sind oder man woanders
+steht (`_taugt`). Von Hand geht es an drei Stellen:
+
+- **Der ↻ in der Wochenansicht** vergisst die gemerkten Zahlen
+  (`Fahrtplaner.vergessen`) und lässt `scheduleAll` sie neu holen — die
+  Meldung sagt dann „Fahrzeiten neu gerechnet". Nur, wenn das Rechnen
+  überhaupt an ist
+- **Im An-/Abfahrt-Dialog** je Termin: `Fahrtplaner.neuRechnen(event:)`
+  vergisst die eine Kennung und rechnet sie frisch
+- **Einstellungen → Gerechnete Zeiten vergessen** wie bisher, für alles
+
+**Fallstrick:** `aktualisieren()` räumt am Ende weg, was nicht in seinen
+Listen steht. Für einen einzelnen Termin läuft es darum mit
+`aufraeumen: false` — sonst wäre das Gemerkte aller anderen hin.
+
+Tests: `test/ort_zeile_test.dart` (8), `test/neu_rechnen_test.dart` (5).
+
 ## Imports week_screen.dart
 ```dart
 import 'package:flutter/gestures.dart';   // PointerScrollEvent

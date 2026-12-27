@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../models/calendar_event.dart';
 import '../models/travel_times.dart';
+import '../services/fahrtplaner.dart';
 import '../services/travel_service.dart';
 import '../widgets/travel_time_picker.dart';
 
@@ -43,6 +44,7 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
   late _Scope _scope;
   int? _before;
   int? _after;
+  bool _rechnet = false;
 
   String? get _seriesKey => TravelService.seriesKeyOf(widget.event);
   bool get _hasSeries => _seriesKey != null;
@@ -90,6 +92,60 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
       await TravelService.setEventTimes(widget.event.id, t);
     }
     if (mounted) Navigator.pop(context, true);
+  }
+
+  /// Die gerechnete Fahrzeit - und der Knopf, sie jetzt neu zu holen.
+  ///
+  /// Sie erneuert sich sonst von selbst, aber erst, wenn sie zu alt ist
+  /// oder man woanders steht. Wer gleich wissen will, wie lange es jetzt
+  /// dauert, drueckt hier.
+  Widget _gerechnet() {
+    if ((widget.event.address ?? '').trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final g = Fahrtplaner.fuer(widget.event.id);
+    final uhr = g == null
+        ? ''
+        : '${g.stand.hour.toString().padLeft(2, '0')}:'
+            '${g.stand.minute.toString().padLeft(2, '0')}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              g == null
+                  ? 'Noch nichts gerechnet'
+                  : 'Gerechnet: ${Fahrtplaner.mitRuestzeit(g.minuten)} Min. '
+                      '${g.quelle.kurz} (${g.minuten} + '
+                      '${Fahrtplaner.ruestzeit} Rüstzeit, Stand $uhr)',
+              style: TextStyle(
+                  color: g == null ? AppColors.textSecondary : AppColors.accent,
+                  fontSize: 11),
+            ),
+          ),
+          TextButton(
+            onPressed: _rechnet ? null : _neuRechnen,
+            child: Text(_rechnet ? 'Rechnet …' : 'Neu rechnen',
+                style: const TextStyle(
+                    color: AppColors.primary, fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _neuRechnen() async {
+    setState(() => _rechnet = true);
+    final g = await Fahrtplaner.neuRechnen(event: widget.event);
+    if (!mounted) return;
+    setState(() => _rechnet = false);
+    if (g != null) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Keine Fahrzeit zu holen — Standort, Adresse oder der '
+          'Termin liegt zu weit voraus'),
+      duration: Duration(seconds: 4),
+    ));
   }
 
   Widget _scopeChip(String text, _Scope scope) {
@@ -173,6 +229,7 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
               inheritLabel: _inheritLabel,
               onChanged: (v) => setState(() => _after = v),
             ),
+            _gerechnet(),
             const SizedBox(height: 12),
             const Text(
                 'Der Termin bleibt am Abonnement und folgt weiter '
