@@ -26,6 +26,7 @@ import '../services/geraete_kalender_service.dart';
 import '../services/feedback_service.dart';
 import '../services/ics_service.dart';
 import '../services/local_service.dart';
+import '../services/navi.dart';
 import '../services/reminder_service.dart';
 import '../services/travel_service.dart';
 import '../models/travel_times.dart';
@@ -70,6 +71,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ReminderUrgency _abfahrtStufe = DepartureReminderService.defaultUrgency;
 
   bool _fahrzeitAn = true;
+  NaviArt _naviArt = NaviArt.google;
   bool _hatSchluessel = false;
 
   List<String> _blockingAllDayCats = ['vacation'];
@@ -459,10 +461,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _ladeFahrzeit() async {
     final an = await Fahrtplaner.istAn();
     final schluessel = await FahrtService.hatSchluessel();
+    final naviArt = await Navi.art();
     if (!mounted) return;
     setState(() {
       _fahrzeitAn = an;
       _hatSchluessel = schluessel;
+      _naviArt = naviArt;
     });
   }
 
@@ -1971,6 +1975,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _fahrzeitAn,
                 onChanged: _fahrzeitUmschalten,
                 activeThumbColor: AppColors.primary,
+              ),
+              ListTile(
+                leading: const Icon(Icons.navigation_outlined,
+                    color: AppColors.accent, size: 22),
+                title: const Text('Navigieren mit',
+                    style:
+                        TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+                subtitle: const Text(
+                    'Der Knopf „Navigieren" im Blatt zum Termin: entweder '
+                    'führt Google Maps gleich los, oder Android fragt, '
+                    'welche App es sein soll.',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
+                trailing: DropdownButton<NaviArt>(
+                  value: _naviArt,
+                  dropdownColor: AppColors.card,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(
+                      value: NaviArt.google,
+                      child: Text('Google Maps',
+                          style: TextStyle(color: AppColors.textPrimary)),
+                    ),
+                    DropdownMenuItem(
+                      value: NaviArt.fragen,
+                      child: Text('Fragen',
+                          style: TextStyle(color: AppColors.textPrimary)),
+                    ),
+                  ],
+                  onChanged: (wert) async {
+                    if (wert == null) return;
+                    setState(() => _naviArt = wert);
+                    await Navi.setArt(wert);
+                    if (!mounted) return;
+                    _gespeichert();
+                  },
+                ),
               ),
               if (_fahrzeitAn) ...[
                 _ActionTile(

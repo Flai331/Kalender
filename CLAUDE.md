@@ -1895,6 +1895,31 @@ Route, je Seite** dazu.
 
 Tests: `test/travel_times_test.dart`, Gruppe „Rüstzeit".
 
+## Vom Termin losfahren (`services/navi.dart`)
+
+Die Adresse steht ohnehin am Termin — daraus wird die Fahrzeit gerechnet.
+Der Knopf **„Navigieren"** macht die Navigations-App damit auf, in beiden
+Blättern zum Termin und im Blatt zum To-do (jeweils nur, wenn eine Adresse
+dasteht).
+
+- **Der gerechnete Punkt geht vor der Adresse** (`Navi.punkt(id, adresse)`
+  aus `Fahrtplaner.fuer(id)?.nach`): mit ihm hat die App die Fahrzeit
+  gerechnet, dorthin führt sie dann auch. Gehört der gemerkte Punkt zu
+  einer **anderen** Adresse, zählt er nicht — sonst führe man ans alte Ziel
+- Einstellung „Navigieren mit" (`Navi.prefArt`, Vorgabe Google Maps):
+  `google.navigation:q=…` führt gleich los, `geo:…?q=…` lässt Android
+  fragen, welche App es sein soll
+- Nimmt keine App den Link, bleibt der Browser
+  (`maps/dir/?api=1&destination=…`). `starten()` wirft nie; `false` heißt
+  „ging nicht", und das Blatt sagt es dann
+- **Fallstrick:** seit Android 11 sieht eine App nur, wonach sie im
+  Manifest unter `<queries>` fragt — `geo` und `google.navigation` stehen
+  darum dort, sonst fände der Knopf keine Karten-App
+- `Navi.starter` ist die Naht für Tests (statt `launchUrl`)
+
+Tests: `test/navi_test.dart` (12), `test/manifest_test.dart`
+(„Nach Karten-Apps fragen").
+
 ## Imports week_screen.dart
 ```dart
 import 'package:flutter/gestures.dart';   // PointerScrollEvent

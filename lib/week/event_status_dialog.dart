@@ -135,6 +135,16 @@ class EventStatusDialog extends StatelessWidget {
       ));
     }
 
+    // Die Adresse steht ohnehin am Termin - dann soll man von hier auch
+    // losfahren koennen.
+    if ((event.address ?? '').trim().isNotEmpty) {
+      actions.add(_ActionChip(
+        label: 'Navigieren',
+        icon: Icons.navigation_outlined,
+        color: AppColors.accent,
+        onTap: () => Navigator.pop(context, 'navi'),
+      ));
+    }
     actions.add(_ActionChip(
       label: 'Bearbeiten',
       icon: Icons.edit_outlined,

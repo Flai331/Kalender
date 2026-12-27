@@ -193,5 +193,16 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
         </intent>
+        <!-- Seit Android 11 sieht eine App nur, wonach sie hier fragt.
+             Ohne diese beiden faende der Knopf "Navigieren" keine
+             Karten-App und meldete, es gebe keine. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="geo"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="google.navigation"/>
+        </intent>
     </queries>
 </manifest>

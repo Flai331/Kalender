@@ -84,6 +84,17 @@ void main() {
     });
   });
 
+  group('Nach Karten-Apps fragen', () {
+    test('geo: und google.navigation: stehen unter <queries>', () {
+      // Seit Android 11 sieht eine App nur, wonach sie hier fragt. Ohne
+      // das fände der Knopf „Navigieren" keine Karten-App.
+      final q = manifest.substring(
+          manifest.indexOf('<queries>'), manifest.indexOf('</queries>'));
+      expect(q, contains('android:scheme="geo"'));
+      expect(q, contains('android:scheme="google.navigation"'));
+    });
+  });
+
   group('Widgets', () {
     final anstehend =
         File('android/app/src/main/res/xml/anstehend_widget_info.xml')

@@ -289,6 +289,17 @@ class _TodoStatusDialogState extends State<TodoStatusDialog> {
       ));
     }
 
+    // Auch ein To-do kann ein Ziel haben - der Einkauf faehrt ja irgendwo
+    // hin.
+    if ((widget.todo.address ?? '').trim().isNotEmpty) {
+      actions.add(_Chip(
+        label: 'Navigieren',
+        icon: Icons.navigation_outlined,
+        color: AppColors.accent,
+        onTap: () => Navigator.pop(context, 'navi'),
+      ));
+    }
+
     actions.add(_Chip(
       label: 'Bearbeiten',
       icon: Icons.edit_outlined,

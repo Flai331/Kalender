@@ -32,6 +32,7 @@ import '../todos/todo_status_dialog.dart';
 import '../widgets/feedback_button.dart';
 import '../week/event_status_dialog.dart';
 import '../week/fahrzeit_zeile.dart';
+import '../services/navi.dart';
 import '../week/event_edit_screen.dart';
 import '../week/todo_blatt.dart';
 import '../week/todo_freigabe_zeile.dart';
@@ -866,6 +867,14 @@ class WeekScreenState extends State<WeekScreen>
                 child: const Text('An-/Abfahrt',
                     style: TextStyle(color: AppColors.primary)),
               ),
+            // Der Ort aus dem Abo ist die Adresse, aus der auch die
+            // Fahrzeit gerechnet wird - also kann man von hier losfahren.
+            if ((event.address ?? '').trim().isNotEmpty)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'navi'),
+                child: const Text('Navigieren',
+                    style: TextStyle(color: AppColors.accent)),
+              ),
             // Die Kopie in die App gibt es weiterhin — fuer den Fall,
             // dass man den Termin der App wirklich haben will (eigene
             // Kategorie, Wiederholung, Vorlage). Beim Handy-Kalender ist
@@ -903,6 +912,10 @@ class WeekScreenState extends State<WeekScreen>
             ),
           ));
         }
+        return;
+      }
+      if (action == 'navi') {
+        await _navi(event);
         return;
       }
       // An-/Abfahrt ohne Übernahme: der Termin bleibt am Abonnement.
@@ -972,6 +985,8 @@ class WeekScreenState extends State<WeekScreen>
           actualEnd: now,
         );
         await LocalService.saveEvent(updated);
+      case 'navi':
+        await _navi(event);
       case 'edit':
         if (!mounted) return;
         await Navigator.push(
@@ -986,6 +1001,23 @@ class WeekScreenState extends State<WeekScreen>
         await PlaceReminderService.cancelFor(event.id);
         await DepartureReminderService.cancelFor(event.id);
     }
+  }
+
+  /// Macht die Navigation zum Ziel eines Termins auf.
+  ///
+  /// Der gerechnete Punkt geht vor der Adresse: mit ihm hat die App die
+  /// Fahrzeit gerechnet, und so faehrt man auch dorthin.
+  Future<void> _navi(CalendarEvent event) async {
+    final ging = await Navi.starten(
+      adresse: event.address,
+      punkt: Navi.punkt(event.id, event.address),
+      name: event.title,
+    );
+    if (!mounted || ging) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Keine App für die Navigation gefunden'),
+      duration: Duration(seconds: 3),
+    ));
   }
 
   /// Hakt ein To-do ab: Status, Dauer-Lernwert und der Zeitplan dahinter.
@@ -1079,6 +1111,18 @@ class WeekScreenState extends State<WeekScreen>
         updated = todo.copyWith(scheduledDate: null,
             scheduledStartHour: null, scheduledStartMinute: null);
         await LocalService.saveTodo(updated);
+      case 'navi':
+        final ging = await Navi.starten(
+          adresse: todo.address,
+          punkt: Navi.punkt(todo.id, todo.address),
+          name: todo.title,
+        );
+        if (mounted && !ging) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Keine App für die Navigation gefunden'),
+            duration: Duration(seconds: 3),
+          ));
+        }
       case 'edit':
         await Navigator.push(
           context,
