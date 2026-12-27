@@ -492,10 +492,11 @@ class _EventEditScreenState extends State<EventEditScreen> {
       padding: const EdgeInsets.only(top: 6, left: 24),
       child: Text(
         gilt
-            ? 'Gerechnet: ${g.minuten} Min. ${g.quelle.kurz} '
-                '(Stand $uhr) — gilt statt der Zahl oben.'
-            : 'Gerechnet wären ${g.minuten} Min. ${g.quelle.kurz}, '
-                'aber hier steht ausdrücklich „Keine".',
+            ? 'Gerechnet: ${Fahrtplaner.mitRuestzeit(g.minuten)} Min. '
+                '${g.quelle.kurz} (${g.minuten} + ${Fahrtplaner.ruestzeit} '
+                'Rüstzeit, Stand $uhr) — gilt statt der Zahl oben.'
+            : 'Gerechnet wären ${Fahrtplaner.mitRuestzeit(g.minuten)} Min. '
+                '${g.quelle.kurz}, aber hier steht ausdrücklich „Keine".',
         style: TextStyle(
           color: gilt ? AppColors.accent : AppColors.textSecondary,
           fontSize: 12,

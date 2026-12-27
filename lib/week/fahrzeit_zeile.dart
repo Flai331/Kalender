@@ -51,7 +51,9 @@ class FahrzeitZeile extends StatelessWidget {
   static String herkunft(CalendarEvent event, {String? kalenderName}) {
     // Die gerechnete Fahrzeit sticht jede eingestellte Zahl (siehe
     // TravelService.resolve) - also steht sie auch hier zuerst.
-    if (Fahrtplaner.fuer(event.id) != null) return 'gerechnet';
+    if (Fahrtplaner.fuer(event.id) != null) {
+      return 'gerechnet, mit ${Fahrtplaner.ruestzeit} Min R\u00fcstzeit';
+    }
     if (!TravelService.ownTimesOf(event).isEmpty) {
       return 'fuer diesen Termin';
     }

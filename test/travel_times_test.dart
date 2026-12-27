@@ -299,12 +299,13 @@ void main() {
       // Sie ist die einzige, die den wirklichen Weg kennt.
       Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
       expect(TravelService.resolve(eigener(before: 30)).travelMinutesBefore,
-          23);
+          28,
+          reason: '23 Min Route und 5 Min Rüstzeit');
     });
 
     test('füllt die Lücke, wo nichts eingestellt ist', () {
       Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
-      expect(TravelService.resolve(eigener()).travelMinutesBefore, 23);
+      expect(TravelService.resolve(eigener()).travelMinutesBefore, 28);
     });
 
     test('ein ausdrückliches „Keine" sticht sie zurück', () {
@@ -338,8 +339,8 @@ void main() {
       // Dieselbe Strecke, andersherum. Eine Annahme — aber eine, die für
       // den häufigen Fall stimmt und allemal näher dran ist als nichts.
       Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
-      expect(TravelService.resolve(eigener(after: 10)).travelMinutesAfter, 23);
-      expect(TravelService.resolve(eigener()).travelMinutesAfter, 23,
+      expect(TravelService.resolve(eigener(after: 10)).travelMinutesAfter, 28);
+      expect(TravelService.resolve(eigener()).travelMinutesAfter, 28,
           reason: 'auch ohne eingestellte Abfahrt');
     });
 
@@ -349,7 +350,7 @@ void main() {
       Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
       final e = TravelService.resolve(eigener(after: 0));
       expect(e.travelMinutesAfter, 0);
-      expect(e.travelMinutesBefore, 23, reason: 'die Hinfahrt bleibt');
+      expect(e.travelMinutesBefore, 28, reason: 'die Hinfahrt bleibt');
     });
 
     test('ohne gerechnete Zahl bleibt die eingestellte Abfahrt', () {
@@ -357,20 +358,45 @@ void main() {
     });
   });
 
+  group('Rüstzeit', () {
+    test('zu jeder gerechneten Route kommen fünf Minuten je Seite', () {
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
+      expect(Fahrtplaner.ruestzeit, 5);
+      expect(Fahrtplaner.minutenFuer('e1'), 28);
+      final e = TravelService.resolve(eigener());
+      expect(e.travelMinutesBefore, 28);
+      expect(e.travelMinutesAfter, 28);
+    });
+
+    test('ohne gerechnete Route kommt nichts dazu', () {
+      Fahrtplaner.resetForTesting(zeiten: {});
+      expect(Fahrtplaner.minutenFuer('e1'), isNull);
+      expect(TravelService.resolve(eigener(before: 20)).travelMinutesBefore,
+          20,
+          reason: 'wer die Zahl hinschreibt, hat sein Rechnen schon getan');
+    });
+
+    test('ein ausdrückliches „Keine" bekommt auch keine Rüstzeit', () {
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
+      expect(TravelService.resolve(eigener(before: 0)).travelMinutesBefore, 0);
+    });
+  });
+
   group('Beim To-do, auf beiden Seiten', () {
     test('„Auto" bekommt die gerechnete Zahl — hin und zurück', () {
       Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
       final t = TravelService.resolveTodo(besorgung());
-      expect(t.travelMinutesBefore, 23);
-      expect(t.travelMinutesAfter, 23,
+      expect(t.travelMinutesBefore, 28,
+          reason: '23 Min Route und 5 Min Rüstzeit');
+      expect(t.travelMinutesAfter, 28,
           reason: 'von einer Besorgung kommt man denselben Weg zurück');
     });
 
     test('sie sticht eine eingetragene Zahl', () {
       Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
       final t = TravelService.resolveTodo(besorgung(vor: 10, nach: 10));
-      expect(t.travelMinutesBefore, 23);
-      expect(t.travelMinutesAfter, 23);
+      expect(t.travelMinutesBefore, 28);
+      expect(t.travelMinutesAfter, 28);
     });
 
     test('„Keine" sticht sie zurück, je Seite getrennt', () {
@@ -378,9 +404,10 @@ void main() {
       // „nichts eingetragen", und die gerechnete Zahl ging darüber hinweg.
       Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
       final t = TravelService.resolveTodo(besorgung(vor: 0));
-      expect(t.travelMinutesBefore, 0);
-      expect(t.travelMinutesAfter, 23,
-          reason: 'gemeint war nur die Hinfahrt');
+      expect(t.travelMinutesBefore, 0,
+          reason: 'ein ausdrückliches „Keine" bekommt auch keine '
+              'Rüstzeit');
+      expect(t.travelMinutesAfter, 28, reason: 'gemeint war nur die Hinfahrt');
     });
 
     test('ohne gerechnete Zahl bleibt das Eingetragene stehen', () {
@@ -399,7 +426,7 @@ void main() {
       Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
       final liste = TravelService.resolveTodos(
           [besorgung(), besorgung(vor: 0, nach: 0)]);
-      expect(liste.first.travelMinutesBefore, 23);
+      expect(liste.first.travelMinutesBefore, 28);
       expect(liste.last.travelMinutesBefore, 0);
     });
 

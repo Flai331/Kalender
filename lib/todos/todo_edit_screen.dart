@@ -266,8 +266,10 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
     return Padding(
       padding: const EdgeInsets.only(top: 6, left: 24),
       child: Text(
-        'Gerechnet: ${g.minuten} Min. ${g.quelle.kurz} (Stand $uhr) — '
-        'gilt für An- und Abfahrt, solange dort „Auto" steht.',
+        'Gerechnet: ${Fahrtplaner.mitRuestzeit(g.minuten)} Min. '
+        '${g.quelle.kurz} (${g.minuten} + ${Fahrtplaner.ruestzeit} '
+        'Rüstzeit, Stand $uhr) — gilt für An- und Abfahrt, solange '
+        'dort „Auto" steht.',
         style: const TextStyle(color: AppColors.accent, fontSize: 12),
       ),
     );

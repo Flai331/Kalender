@@ -215,7 +215,8 @@ class TravelService {
     final inherited = inheritedFor(event);
     final eingestellt = _firstOrNull([own.before, inherited.before]);
     final eingestelltZurueck = _firstOrNull([own.after, inherited.after]);
-    final gerechnet = Fahrtplaner.fuer(event.id)?.minuten;
+    // Mit Ruestzeit: die Route kennt den Weg, nicht das Jacke-Anziehen.
+    final gerechnet = Fahrtplaner.minutenFuer(event.id);
     return event.copyWith(
       // Die gerechnete Fahrzeit steht ueber der eingestellten Zahl — sie ist
       // die einzige, die den wirklichen Weg kennt. Ein ausdrueckliches
@@ -252,7 +253,7 @@ class TravelService {
   /// Wie bei [resolve] wird das Ergebnis nicht gespeichert: in der
   /// Datenbank steht nur, was der Mensch eingestellt hat.
   static Todo resolveTodo(Todo todo) {
-    final gerechnet = Fahrtplaner.fuer(todo.id)?.minuten;
+    final gerechnet = Fahrtplaner.minutenFuer(todo.id);
     return todo.copyWith(
       travelMinutesBefore: _seite(todo.travelBeforeOverride, gerechnet),
       travelMinutesAfter: _seite(todo.travelAfterOverride, gerechnet),

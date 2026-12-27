@@ -112,6 +112,25 @@ class Fahrtplaner {
   /// [TravelService.resolve] sie in `build` benutzen kann.
   static Gemerkt? fuer(String id) => _zeiten[id];
 
+  /// Ruestzeit: was zu jeder **gerechneten** Route dazukommt, je Seite.
+  ///
+  /// Eine Route rechnet die Fahrt von Tuer zu Tuer, als stuende man schon
+  /// im Auto. In Wirklichkeit zieht man noch die Jacke an, sucht den
+  /// Schluessel und parkt am Ende ein - fuenf Minuten, die sonst jedes Mal
+  /// fehlen. Eine von Hand eingestellte Zahl bleibt unangetastet: wer sie
+  /// hinschreibt, hat sein Rechnen schon getan.
+  static const int ruestzeit = 5;
+
+  /// Eine gerechnete Fahrzeit mit Ruestzeit.
+  static int mitRuestzeit(int minuten) => minuten + ruestzeit;
+
+  /// Die gerechnete Fahrzeit zu einer Kennung, mit Ruestzeit - die Zahl,
+  /// mit der wirklich geplant wird. Null, wenn nichts gerechnet wurde.
+  static int? minutenFuer(String id) {
+    final g = _zeiten[id];
+    return g == null ? null : mitRuestzeit(g.minuten);
+  }
+
   /// Alles Gemerkte auf einmal — fuer [DepartureReminderService.plan], das
   /// rein gerechnet bleiben soll und darum nichts selbst nachschlaegt.
   static Map<String, Gemerkt> alle() => Map.unmodifiable(_zeiten);

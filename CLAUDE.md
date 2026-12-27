@@ -1874,6 +1874,27 @@ Tests: `test/kartenlink_test.dart`, `test/zielsuche_test.dart`,
 Gruppen *Die gerechnete Fahrzeit in der Kette* in `travel_times_test.dart`
 und *Die gerechnete Fahrzeit* in `abfahrt_test.dart`.
 
+## Rüstzeit: fünf Minuten auf jede gerechnete Route
+
+Eine Route rechnet von Tür zu Tür, als stünde man schon im Auto. In
+Wirklichkeit zieht man noch die Jacke an, sucht den Schlüssel und parkt am
+Ende ein. `Fahrtplaner.ruestzeit` (5) kommt darum **auf jede gerechnete
+Route, je Seite** dazu.
+
+- Gemerkt wird weiter die reine Route (`Gemerkt.minuten`); die Rechnung
+  steht in `Fahrtplaner.minutenFuer(id)` und `mitRuestzeit(n)`, und
+  `TravelService.resolve`/`resolveTodo` holen die Zahl nur noch von dort
+- Eine **von Hand eingestellte** Zahl bleibt unangetastet: wer sie
+  hinschreibt, hat sein Rechnen schon getan
+- Ein ausdrückliches „Keine" (0) sticht weiter alles — auch die Rüstzeit
+- Beide Formulare nennen die Rechnung offen: „Gerechnet: 28 Min. laut
+  Route (23 + 5 Rüstzeit, Stand 14:03)"; `FahrzeitZeile.herkunft` sagt
+  „gerechnet, mit 5 Min Rüstzeit"
+- Der Wecker rechnet nicht selbst: `DepartureReminderService.plan` bekommt
+  schon aufgelöste Einträge, die Rüstzeit steckt also drin
+
+Tests: `test/travel_times_test.dart`, Gruppe „Rüstzeit".
+
 ## Imports week_screen.dart
 ```dart
 import 'package:flutter/gestures.dart';   // PointerScrollEvent
