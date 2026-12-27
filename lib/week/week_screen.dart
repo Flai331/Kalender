@@ -31,6 +31,7 @@ import 'month_grid.dart';
 import '../todos/todo_status_dialog.dart';
 import '../widgets/feedback_button.dart';
 import '../week/event_status_dialog.dart';
+import '../week/fahrzeit_zeile.dart';
 import '../week/event_edit_screen.dart';
 import '../week/todo_blatt.dart';
 import '../week/todo_freigabe_zeile.dart';
@@ -819,6 +820,10 @@ class WeekScreenState extends State<WeekScreen>
                 style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
               _kalenderZeile(event),
+              // Was an An- und Abfahrt haengt: vorher sah man das erst,
+              // wenn man den Knopf drueckte.
+              FahrzeitZeile(
+                  event: event, kalenderName: _kalenderName(event)),
               if (_beschreibung(event).isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(_beschreibung(event),

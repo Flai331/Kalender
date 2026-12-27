@@ -205,6 +205,27 @@ weiter aus `widget.event`, nicht aus der Vorlage.
 
 Tests: `test/einladung_test.dart` (7).
 
+## An- und Abfahrt im Blatt zum Termin (`week/fahrzeit_zeile.dart`)
+
+Im Blatt stand bisher nur, wann der Termin anfängt. Dass davor zwanzig
+Minuten Fahrt eingeplant sind, sah man erst beim Drücken von
+„An-/Abfahrt" — oder gar nicht. `FahrzeitZeile` steht jetzt in **beiden**
+Blättern (eigener Termin und importierter).
+
+- Sie zeigt die **geltenden** Minuten, also die schon aufgelösten
+  (`TravelService.resolveAll` läuft in `_eventsForDay`, bevor der Termin
+  irgendwo landet)
+- Dazu die **Herkunft**, denn eine Zahl aus der Vorgabe eines Kalenders
+  ändert man woanders als eine, die an diesem einen Termin hängt:
+  `gerechnet` › `fuer diesen Termin` › `fuer die ganze Serie` ›
+  `Vorgabe: <Kalender>` — dieselbe Reihenfolge, in der `resolve()` wählt
+- Beide Seiten 0 → „Keine An-/Abfahrt". Bei `infoOnly` gar nichts: dorthin
+  fährt man nicht hin
+- **Fallstrick:** der Serien-Schlüssel heißt `ics:<uid>`, nicht `<uid>` —
+  `seriesKeyOf()` setzt das Präfix selbst
+
+Tests: `test/fahrzeit_zeile_test.dart` (6).
+
 ## Über Mitternacht, und die Sprache der Dialoge
 
 - **Ein Ende vor dem Anfang heißt „in die Nacht".** Der Konstruktor von
