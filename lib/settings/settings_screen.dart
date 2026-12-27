@@ -26,6 +26,7 @@ import '../services/geraete_kalender_service.dart';
 import '../services/feedback_service.dart';
 import '../services/ics_service.dart';
 import '../services/local_service.dart';
+import '../models/fortbewegung.dart';
 import '../services/navi.dart';
 import '../services/reminder_service.dart';
 import '../services/travel_service.dart';
@@ -72,6 +73,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _fahrzeitAn = true;
   NaviArt _naviArt = NaviArt.google;
+  Fortbewegung _mittel = Fortbewegung.auto;
   bool _hatSchluessel = false;
 
   List<String> _blockingAllDayCats = ['vacation'];
@@ -462,11 +464,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final an = await Fahrtplaner.istAn();
     final schluessel = await FahrtService.hatSchluessel();
     final naviArt = await Navi.art();
+    if (!Fahrtplaner.istGeladen) await Fahrtplaner.load();
     if (!mounted) return;
     setState(() {
       _fahrzeitAn = an;
       _hatSchluessel = schluessel;
       _naviArt = naviArt;
+      _mittel = Fahrtplaner.mittel;
     });
   }
 
@@ -1975,6 +1979,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _fahrzeitAn,
                 onChanged: _fahrzeitUmschalten,
                 activeThumbColor: AppColors.primary,
+              ),
+              ListTile(
+                leading: const Icon(Icons.directions_outlined,
+                    color: AppColors.primary, size: 22),
+                title: const Text('Womit du unterwegs bist',
+                    style:
+                        TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+                subtitle: const Text(
+                    'Die Vorgabe für die gerechnete Fahrzeit. Am einzelnen '
+                    'Termin lässt sich etwas anderes wählen — unter '
+                    '„An-/Abfahrt" im Blatt zum Termin.',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
+                trailing: DropdownButton<Fortbewegung>(
+                  value: _mittel,
+                  dropdownColor: AppColors.card,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final m in Fortbewegung.values)
+                      DropdownMenuItem(
+                        value: m,
+                        child: Text(m.label,
+                            style: const TextStyle(
+                                color: AppColors.textPrimary)),
+                      ),
+                  ],
+                  onChanged: (wert) async {
+                    if (wert == null) return;
+                    setState(() => _mittel = wert);
+                    // Die gemerkten Zahlen fallen dabei weg: eine Zahl
+                    // fuers Auto taugt nicht als Zahl fuers Rad.
+                    await Fahrtplaner.setMittel(wert);
+                    unawaited(DepartureReminderService.scheduleAll());
+                    if (!mounted) return;
+                    _gespeichert();
+                  },
+                ),
               ),
               ListTile(
                 leading: const Icon(Icons.navigation_outlined,

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../app_colors.dart';
 import '../services/category_service.dart';
 import '../widgets/category_picker.dart';
+import '../widgets/mittel_wahl.dart';
 import '../models/todo.dart';
 import '../models/calendar_event.dart';
 import '../services/departure_reminder_service.dart';
@@ -257,6 +258,28 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
   /// rechnen mit ihr, solange im Picker „Auto" steht. Der Hinweis nennt
   /// genau diese Bedingung, sonst waere nicht zu sehen, warum eine feste
   /// Minutenzahl im Block trotzdem anders aussieht.
+  /// Womit zu diesem To-do gerechnet wird. Erst, wenn es es gibt: ohne
+  /// Kennung ist nichts zu merken.
+  Widget _mittelZeile() {
+    final id = widget.todo?.id;
+    if (id == null || _addressCtrl.text.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, left: 24),
+      child: MittelWahl(
+        id: id,
+        gewaehlt: Fahrtplaner.mittelAm(id),
+        onWahl: (m) async {
+          await Fahrtplaner.setMittelAm(id, m);
+          if (!mounted) return;
+          setState(() {});
+          unawaited(DepartureReminderService.scheduleAll());
+        },
+      ),
+    );
+  }
+
   Widget _gerechneteZeile() {
     final id = widget.todo?.id;
     final g = id == null ? null : Fahrtplaner.fuer(id);
@@ -349,6 +372,7 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
             minutes: _travelBefore,
             onChanged: (v) => setState(() => _travelBefore = v),
           ),
+          _mittelZeile(),
           _gerechneteZeile(),
           const SizedBox(height: 8),
           _TravelTimePicker(

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/fortbewegung.dart';
 import '../models/place.dart' show distanceKm;
 import 'feedback_service.dart';
 import 'geo_service.dart';
@@ -89,12 +90,13 @@ class FahrtService {
 
   /// Nur fuer Tests: statt wirklich zu Google zu gehen.
   @visibleForTesting
-  static Future<Fahrzeit?> Function(
-      GeoPoint von, GeoPoint nach, DateTime? ab, String schluessel)? googleWeg;
+  static Future<Fahrzeit?> Function(GeoPoint von, GeoPoint nach, DateTime? ab,
+      String schluessel, Fortbewegung mittel)? googleWeg;
 
   /// Nur fuer Tests: statt wirklich zu OSRM zu gehen.
   @visibleForTesting
-  static Future<Fahrzeit?> Function(GeoPoint von, GeoPoint nach)? osmWeg;
+  static Future<Fahrzeit?> Function(
+      GeoPoint von, GeoPoint nach, Fortbewegung mittel)? osmWeg;
 
   /// Nur fuer Tests: setzt den gemerkten Schluessel.
   @visibleForTesting
@@ -147,18 +149,21 @@ class FahrtService {
     required GeoPoint von,
     required GeoPoint nach,
     DateTime? abfahrt,
+    Fortbewegung mittel = Fortbewegung.auto,
   }) async {
     final key = await schluessel();
     if (key != null && key.isNotEmpty) {
       final ergebnis = await _versuch(
-          () => (googleWeg ?? _google)(von, nach, abfahrt, key), 'Google');
+          () => (googleWeg ?? _google)(von, nach, abfahrt, key, mittel),
+          'Google');
       if (ergebnis != null) return ergebnis;
     }
 
-    final frei = await _versuch(() => (osmWeg ?? _osm)(von, nach), 'OSRM');
+    final frei =
+        await _versuch(() => (osmWeg ?? _osm)(von, nach, mittel), 'OSRM');
     if (frei != null) return frei;
 
-    return geschaetzt(von, nach);
+    return geschaetzt(von, nach, mittel);
   }
 
   /// Fuehrt einen Weg aus und macht aus jedem Fehler ein `null`, damit die
@@ -177,8 +182,8 @@ class FahrtService {
 
   // ── Google Routes ───────────────────────────────────────────────────────
 
-  static Future<Fahrzeit?> _google(
-      GeoPoint von, GeoPoint nach, DateTime? ab, String schluessel) async {
+  static Future<Fahrzeit?> _google(GeoPoint von, GeoPoint nach, DateTime? ab,
+      String schluessel, Fortbewegung mittel) async {
     final zeit = abfahrtFuerGoogle(ab, DateTime.now());
 
     final antwort = await http
@@ -193,9 +198,12 @@ class FahrtService {
           body: jsonEncode({
             'origin': _punkt(von),
             'destination': _punkt(nach),
-            'travelMode': 'DRIVE',
-            'routingPreference': 'TRAFFIC_AWARE',
-            if (zeit != null) 'departureTime': _rfc3339(zeit),
+            'travelMode': mittel.google,
+            // Nur das Auto kennt Verkehr; fuer Fuss und Rad weist Google
+            // die Einstellung sogar zurueck.
+            if (mittel.kenntVerkehr) 'routingPreference': 'TRAFFIC_AWARE',
+            if (zeit != null && mittel.kenntVerkehr)
+              'departureTime': _rfc3339(zeit),
           }),
         )
         .timeout(_frist);
@@ -260,8 +268,13 @@ class FahrtService {
   /// Der oeffentliche Demo-Server des OSRM-Projekts. Kein Schluessel, kein
   /// Konto — dafuer die Bitte, ihn nicht zu fluten. Darum rechnet die App
   /// nur die naechsten Fahrten und merkt sich das Ergebnis.
-  static Future<Fahrzeit?> _osm(GeoPoint von, GeoPoint nach) async {
-    final uri = Uri.parse('https://router.project-osrm.org/route/v1/driving/'
+  static Future<Fahrzeit?> _osm(
+      GeoPoint von, GeoPoint nach, Fortbewegung mittel) async {
+    // Der freie Dienst fuehrt oeffentlich nur das Auto-Profil; fuer Fuss
+    // und Rad antwortet er oft gar nicht. Dann greift die Schaetzung, und
+    // die kennt das Tempo des Mittels.
+    final uri = Uri.parse('https://router.project-osrm.org/route/v1/'
+        '${mittel.osrm}/'
         '${von.longitude},${von.latitude};'
         '${nach.longitude},${nach.latitude}?overview=false');
 
@@ -293,22 +306,17 @@ class FahrtService {
   // ── Der Weg, der immer geht ─────────────────────────────────────────────
 
   /// Gerechnete Fahrzeit ohne jeden Dienst.
-  static Fahrzeit geschaetzt(GeoPoint von, GeoPoint nach) {
+  static Fahrzeit geschaetzt(GeoPoint von, GeoPoint nach,
+      [Fortbewegung mittel = Fortbewegung.auto]) {
     final luft = distanceKm(
         von.latitude, von.longitude, nach.latitude, nach.longitude);
     return (
-      minuten: geschaetzteMinuten(luft),
+      minuten: geschaetzteMinuten(luft, mittel),
       quelle: Fahrtquelle.gerechnet,
-      km: luft * _umweg,
+      km: luft * mittel.umweg,
       stand: DateTime.now(),
     );
   }
-
-  /// Strassen sind keine Luftlinie.
-  static const double _umweg = 1.3;
-
-  /// Einsteigen, ausparken, am Ziel einen Platz suchen.
-  static const int _grundminuten = 3;
 
   /// Wie schnell man im Schnitt wirklich vorankommt.
   ///
@@ -321,7 +329,13 @@ class FahrtService {
   static const double _halbwert = 18.0;
 
   @visibleForTesting
-  static double tempoBei(double luftlinieKm) {
+  static double tempoBei(double luftlinieKm,
+      [Fortbewegung mittel = Fortbewegung.auto]) {
+    // Zu Fuss und mit dem Rad ist man gleichmaessig schnell: die Kurve
+    // waere dort falsch, denn zwanzig Kilometer zu Fuss gehen nicht
+    // schneller als zwei.
+    final fest = mittel.tempo;
+    if (fest != null) return fest;
     final km = math.max(0.0, luftlinieKm);
     return _tempoMin + (_tempoMax - _tempoMin) * km / (km + _halbwert);
   }
@@ -329,10 +343,11 @@ class FahrtService {
   /// Immer aufgerundet: zu frueh losfahren kostet Wartezeit, zu spaet
   /// kostet den Termin.
   @visibleForTesting
-  static int geschaetzteMinuten(double luftlinieKm) {
-    final km = math.max(0.0, luftlinieKm) * _umweg;
-    final stunden = km / tempoBei(luftlinieKm);
-    return _grundminuten + (stunden * 60).ceil();
+  static int geschaetzteMinuten(double luftlinieKm,
+      [Fortbewegung mittel = Fortbewegung.auto]) {
+    final km = math.max(0.0, luftlinieKm) * mittel.umweg;
+    final stunden = km / tempoBei(luftlinieKm, mittel);
+    return mittel.grundminuten + (stunden * 60).ceil();
   }
 
   static int _aufMinuten(double sekunden) =>

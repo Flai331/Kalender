@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/calendar_event.dart';
+import '../models/fortbewegung.dart';
 import '../models/place.dart' show distanceKm;
 import '../models/todo.dart';
 import 'fahrt_service.dart';
@@ -49,6 +50,12 @@ class Fahrtplaner {
   static const String prefZeiten = 'fahrzeit_gemerkt';
   static const String prefOrte = 'fahrzeit_orte';
 
+  /// Womit gerechnet wird, wenn am Termin nichts anderes steht.
+  static const String prefMittel = 'fahrzeit_mittel';
+
+  /// Was an einzelnen Terminen davon abweicht (Kennung -> Name).
+  static const String prefMittelJe = 'fahrzeit_mittel_je';
+
   /// Wie weit voraus gerechnet wird.
   ///
   /// Kuerzer als der Horizont des Weckers (7 Tage): eine Fahrzeit fuer
@@ -65,6 +72,8 @@ class Fahrtplaner {
 
   static Map<String, Gemerkt> _zeiten = {};
   static Map<String, Ziel> _orte = {};
+  static Fortbewegung _mittel = Fortbewegung.auto;
+  static Map<String, Fortbewegung> _mittelJe = {};
   static bool _geladen = false;
 
   /// Zaehlt bei jeder Aenderung hoch — die Wochenansicht zeichnet dann neu.
@@ -73,7 +82,8 @@ class Fahrtplaner {
   /// Nur fuer Tests: statt wirklich eine Route zu rechnen.
   @visibleForTesting
   static Future<Fahrzeit> Function(
-      GeoPoint von, GeoPoint nach, DateTime? ab)? rechnenWeg;
+      GeoPoint von, GeoPoint nach, DateTime? ab, Fortbewegung mittel)?
+      rechnenWeg;
 
   /// Nur fuer Tests: statt wirklich den Standort zu holen.
   @visibleForTesting
@@ -91,6 +101,8 @@ class Fahrtplaner {
     final prefs = await SharedPreferences.getInstance();
     _zeiten = _zeitenAus(prefs.getString(prefZeiten));
     _orte = _orteAus(prefs.getString(prefOrte));
+    _mittel = Fortbewegung.aus(prefs.getString(prefMittel));
+    _mittelJe = _mittelAus(prefs.getString(prefMittelJe));
     _geladen = true;
     revision.value++;
   }
@@ -99,9 +111,13 @@ class Fahrtplaner {
   static void resetForTesting({
     Map<String, Gemerkt>? zeiten,
     Map<String, Ziel>? orte,
+    Fortbewegung mittel = Fortbewegung.auto,
+    Map<String, Fortbewegung>? mittelJe,
   }) {
     _zeiten = zeiten ?? {};
     _orte = orte ?? {};
+    _mittel = mittel;
+    _mittelJe = mittelJe ?? {};
     _geladen = true;
     rechnenWeg = null;
     standortWeg = null;
@@ -111,6 +127,39 @@ class Fahrtplaner {
   /// Die gemerkte Fahrzeit zu einem Termin oder To-do. Ohne `await`, damit
   /// [TravelService.resolve] sie in `build` benutzen kann.
   static Gemerkt? fuer(String id) => _zeiten[id];
+
+  // ── Womit man hinfaehrt ─────────────────────────────────────
+
+  /// Die Vorgabe: womit gerechnet wird, wenn am Termin nichts steht.
+  static Fortbewegung get mittel => _mittel;
+
+  /// Was an diesem Termin eingestellt ist - null heisst: die Vorgabe.
+  static Fortbewegung? mittelAm(String id) => _mittelJe[id];
+
+  /// Womit fuer diesen Termin wirklich gerechnet wird.
+  static Fortbewegung mittelFuer(String id) => _mittelJe[id] ?? _mittel;
+
+  /// Setzt die Vorgabe. Das Gemerkte faellt dabei weg: eine Zahl fuers
+  /// Auto taugt nicht als Zahl fuers Rad.
+  static Future<void> setMittel(Fortbewegung m) async {
+    if (_mittel == m) return;
+    _mittel = m;
+    // Nur, was der Vorgabe folgt - ein Termin mit eigenem Mittel bleibt.
+    _zeiten.removeWhere((id, _) => !_mittelJe.containsKey(id));
+    await _sichern();
+  }
+
+  /// Setzt das Mittel fuer einen einzelnen Termin; null nimmt es zurueck.
+  static Future<void> setMittelAm(String id, Fortbewegung? m) async {
+    if (mittelAm(id) == m) return;
+    if (m == null) {
+      _mittelJe.remove(id);
+    } else {
+      _mittelJe[id] = m;
+    }
+    _zeiten.remove(id);
+    await _sichern();
+  }
 
   /// Ruestzeit: was zu jeder **gerechneten** Route dazukommt, je Seite.
   ///
@@ -144,6 +193,14 @@ class Fahrtplaner {
   /// kommt hier heraus. Null heisst: es kam keine zustande, etwa weil der
   /// Termin zu weit weg ist, kein Standort da war oder die Adresse nicht
   /// gefunden wurde.
+  /// Wie weit [neuRechnen] auf Verlangen vorausschaut.
+  ///
+  /// Von selbst rechnet die App nur [vorausschau] voraus - die Verkehrslage
+  /// von heute sagt ueber uebermorgen nichts, und der freie Dienst soll
+  /// nicht fuer jede Woche im Voraus befragt werden. Wer aber ausdruecklich
+  /// drueckt, will die Zahl jetzt, auch fuer naechste Woche.
+  static const Duration aufVerlangen = Duration(days: 365);
+
   static Future<Gemerkt?> neuRechnen({
     CalendarEvent? event,
     Todo? todo,
@@ -157,6 +214,7 @@ class Fahrtplaner {
       todos: todo == null ? const [] : [todo],
       now: jetzt ?? DateTime.now(),
       aufraeumen: false,
+      sicht: aufVerlangen,
     );
     return _zeiten[id];
   }
@@ -226,6 +284,9 @@ class Fahrtplaner {
             _zeiten.map((k, v) => MapEntry(k, _gemerktNachJson(v)))));
     await prefs.setString(prefOrte,
         jsonEncode(_orte.map((k, v) => MapEntry(k, _zielNachJson(v)))));
+    await prefs.setString(prefMittel, _mittel.name);
+    await prefs.setString(prefMittelJe,
+        jsonEncode(_mittelJe.map((k, v) => MapEntry(k, v.name))));
     revision.value++;
   }
 
@@ -265,8 +326,9 @@ class Fahrtplaner {
     required List<CalendarEvent> events,
     required List<Todo> todos,
     required DateTime now,
+    Duration? sicht,
   }) {
-    final grenze = now.add(vorausschau);
+    final grenze = now.add(sicht ?? vorausschau);
     final out = <Fahrtziel>[];
 
     void nimm(String id, String? adresse, DateTime start) {
@@ -322,12 +384,14 @@ class Fahrtplaner {
     required List<Todo> todos,
     required DateTime now,
     bool aufraeumen = true,
+    Duration? sicht,
   }) async {
     try {
       if (!await istAn()) return null;
       if (!_geladen) await load();
 
-      final fahrten = kandidaten(events: events, todos: todos, now: now);
+      final fahrten =
+          kandidaten(events: events, todos: todos, now: now, sicht: sicht);
       if (fahrten.isEmpty) {
         // Nichts vor: dann auch nicht nach dem Standort fragen. Sonst
         // leuchtet bei jeder Kleinigkeit das Standort-Symbol auf.
@@ -355,7 +419,7 @@ class Fahrtplaner {
         final ziel = await _ziel(fahrt.adresse);
         if (ziel == null) continue;
         final fahrzeit = await (rechnenWeg ?? _rechnen)(
-            standort, ziel.punkt, fahrt.start);
+            standort, ziel.punkt, fahrt.start, mittelFuer(fahrt.id));
         _zeiten[fahrt.id] = (
           minuten: fahrzeit.minuten,
           quelle: fahrzeit.quelle,
@@ -380,8 +444,9 @@ class Fahrtplaner {
   }
 
   static Future<Fahrzeit> _rechnen(
-          GeoPoint von, GeoPoint nach, DateTime? ab) =>
-      FahrtService.rechnen(von: von, nach: nach, abfahrt: ab);
+          GeoPoint von, GeoPoint nach, DateTime? ab, Fortbewegung mittel) =>
+      FahrtService.rechnen(
+          von: von, nach: nach, abfahrt: ab, mittel: mittel);
 
   /// Adresse zu Koordinaten — einmal, dann gemerkt.
   ///
@@ -449,6 +514,17 @@ class Fahrtplaner {
         'lon': z.punkt.longitude,
         'name': z.name,
       };
+
+  static Map<String, Fortbewegung> _mittelAus(String? roh) {
+    if (roh == null || roh.isEmpty) return {};
+    try {
+      final karte = jsonDecode(roh) as Map<String, dynamic>;
+      return karte.map((k, v) => MapEntry(k, Fortbewegung.aus('$v')));
+    } catch (e) {
+      FeedbackService.log('Fortbewegung nicht lesbar: $e');
+      return {};
+    }
+  }
 
   static Map<String, Ziel> _orteAus(String? roh) {
     final out = <String, Ziel>{};

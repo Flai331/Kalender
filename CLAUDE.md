@@ -1961,6 +1961,43 @@ im To-do-Blatt und sagt, woran man ist:
   Öffnen steht wieder „noch nicht nachgeschlagen"
 - Im To-do-Blatt nur, wenn ein Ort dransteht
 
+## Womit man hinfährt (`models/fortbewegung.dart`)
+
+Auto, zu Fuß, Fahrrad. **Die Bahn fehlt mit Absicht:** sie ließe sich nur
+mit einem eigenen Google-Schlüssel rechnen (Routes kann TRANSIT), und der
+freie Dienst kennt nur Straßen — eine erfundene Bahnzeit sähe aus wie eine
+Auskunft.
+
+- **Vorgabe** in den Einstellungen (`Fahrtplaner.prefMittel`), **Ausnahme
+  je Termin** (`prefMittelJe`, Kennung → Name). `mittelFuer(id)` löst auf,
+  `mittelAm(id)` ist das ausdrücklich Eingestellte (null = Vorgabe)
+- **Umstellen wirft das Gemerkte weg:** eine Zahl fürs Auto taugt nicht
+  als Zahl fürs Rad. Die Vorgabe nimmt alles mit, was ihr folgt; ein
+  Termin mit eigenem Mittel bleibt stehen
+- Google bekommt `travelMode`, und `TRAFFIC_AWARE` **nur beim Auto** — für
+  Fuß und Rad weist Google es zurück
+- Der freie Dienst führt öffentlich nur das Auto-Profil; für Fuß und Rad
+  greift meist die Schätzung, und die rechnet mit festem Tempo (4,8 bzw.
+  15 km/h), eigenem Umwegfaktor und eigenen Grundminuten
+- Die Wahl steht im An-/Abfahrt-Dialog (Abo-Termine) und in beiden
+  Formularen (`widgets/mittel_wahl.dart`), die Vorgabe in den Einstellungen
+
+## Warum manchmal nichts gerechnet wird
+
+Von selbst rechnet die App nur `Fahrtplaner.vorausschau` = **24 Stunden**
+voraus: die Verkehrslage von heute sagt über übermorgen nichts, und der
+freie Dienst soll nicht für jede Woche im Voraus befragt werden. Im Blatt
+stand dafür früher „Keine An-/Abfahrt" — genau wie bei einem Termin, zu
+dem es nichts zu fahren gibt.
+
+Jetzt sagt `FahrzeitZeile.abWann`, ab wann gerechnet wird
+(„Wird ab 28.12 17:00 gerechnet (Auto)"). Kein Versprechen gibt es ohne
+Ort, bei `infoOnly`/ganztägig, wenn schon etwas gemerkt ist, oder wenn am
+Termin ausdrücklich „Keine" steht.
+
+Wer nicht warten will: „Neu rechnen" im An-/Abfahrt-Dialog rechnet auch
+weiter voraus (`Fahrtplaner.aufVerlangen`, 365 Tage).
+
 ## Gerechnete Fahrzeiten auffrischen
 
 Sie erneuern sich von selbst erst, wenn sie zu alt sind oder man woanders
@@ -1978,7 +2015,8 @@ steht (`_taugt`). Von Hand geht es an drei Stellen:
 Listen steht. Für einen einzelnen Termin läuft es darum mit
 `aufraeumen: false` — sonst wäre das Gemerkte aller anderen hin.
 
-Tests: `test/ort_zeile_test.dart` (8), `test/neu_rechnen_test.dart` (5).
+Tests: `test/ort_zeile_test.dart` (8), `test/neu_rechnen_test.dart` (6),
+`test/fortbewegung_test.dart` (15).
 
 ## Imports week_screen.dart
 ```dart

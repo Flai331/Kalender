@@ -40,7 +40,7 @@ void main() {
     Fahrtplaner.resetForTesting(zeiten: {}, orte: {});
     Fahrtplaner.standortWeg = () async => hier;
     Fahrtplaner.zielWeg = (adresse) async => (punkt: dort, name: adresse);
-    Fahrtplaner.rechnenWeg = (von, nach, ab) async =>
+    Fahrtplaner.rechnenWeg = (von, nach, ab, mittel) async =>
         (minuten: 23, quelle: Fahrtquelle.osm, km: 12.0, stand: jetzt);
   });
 
@@ -54,7 +54,7 @@ void main() {
     Fahrtplaner.resetForTesting(zeiten: {'e1': alt('Hilter')}, orte: {});
     Fahrtplaner.standortWeg = () async => hier;
     Fahrtplaner.zielWeg = (adresse) async => (punkt: dort, name: adresse);
-    Fahrtplaner.rechnenWeg = (von, nach, ab) async =>
+    Fahrtplaner.rechnenWeg = (von, nach, ab, mittel) async =>
         (minuten: 23, quelle: Fahrtquelle.osm, km: 12.0, stand: jetzt);
 
     final g = await Fahrtplaner.neuRechnen(event: termin('e1'), jetzt: jetzt);
@@ -68,7 +68,7 @@ void main() {
         zeiten: {'e1': alt('Hilter'), 'e2': alt('Osnabrück')}, orte: {});
     Fahrtplaner.standortWeg = () async => hier;
     Fahrtplaner.zielWeg = (adresse) async => (punkt: dort, name: adresse);
-    Fahrtplaner.rechnenWeg = (von, nach, ab) async =>
+    Fahrtplaner.rechnenWeg = (von, nach, ab, mittel) async =>
         (minuten: 23, quelle: Fahrtquelle.osm, km: 12.0, stand: jetzt);
 
     await Fahrtplaner.neuRechnen(event: termin('e1'), jetzt: jetzt);
@@ -82,10 +82,19 @@ void main() {
     expect(g, isNull);
   });
 
-  test('ein Termin weit voraus wird nicht gerechnet', () async {
+  test('auf Verlangen auch ein Termin weit voraus', () async {
+    // Von selbst rechnet die App nur 24 Stunden voraus. Wer drückt, will
+    // die Zahl aber jetzt — auch für übermorgen.
     final g = await Fahrtplaner.neuRechnen(
         event: termin('e1', inStd: 48), jetzt: jetzt);
-    expect(g, isNull, reason: 'die Verkehrslage von heute hilft da nicht');
+    expect(g?.minuten, 23);
+  });
+
+  test('von selbst bleibt es bei 24 Stunden', () async {
+    final weit = Fahrtplaner.kandidaten(
+        events: [termin('e1', inStd: 48)], todos: const [], now: jetzt);
+    expect(weit, isEmpty,
+        reason: 'die Verkehrslage von heute hilft da nicht');
   });
 
   test('vergessenFuer nimmt genau eine Kennung weg', () async {

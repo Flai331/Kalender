@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_colors.dart';
 import '../models/calendar_event.dart';
+import '../models/fortbewegung.dart';
 import '../services/fahrtplaner.dart';
 import '../services/travel_service.dart';
 
@@ -47,12 +48,31 @@ class FahrzeitZeile extends StatelessWidget {
     ].join('\n');
   }
 
+  /// Steht die Fahrzeit nur noch nicht fest?
+  ///
+  /// Von selbst rechnet die App erst [Fahrtplaner.vorausschau] vor dem
+  /// Termin - sonst stuende dort eine Verkehrslage von vorgestern. Ohne
+  /// diesen Hinweis sah ein Termin, der erst uebermorgen ist, genauso aus
+  /// wie einer, zu dem es nichts zu fahren gibt.
+  static DateTime? abWann(CalendarEvent e, DateTime jetzt) {
+    if (e.infoOnly || e.isAllDay) return null;
+    if ((e.address ?? '').trim().isEmpty) return null;
+    if (Fahrtplaner.fuer(e.id) != null) return null;
+    // Wer ausdruecklich "Keine" gesagt hat, bekommt kein Versprechen.
+    final eigen = TravelService.ownTimesOf(e);
+    if (eigen.before == 0 && eigen.after == 0) return null;
+    final ab = e.startTime.subtract(Fahrtplaner.vorausschau);
+    return ab.isAfter(jetzt) ? ab : null;
+  }
+
   /// Woher die geltenden Minuten kommen.
   static String herkunft(CalendarEvent event, {String? kalenderName}) {
     // Die gerechnete Fahrzeit sticht jede eingestellte Zahl (siehe
     // TravelService.resolve) - also steht sie auch hier zuerst.
     if (Fahrtplaner.fuer(event.id) != null) {
-      return 'gerechnet, mit ${Fahrtplaner.ruestzeit} Min R\u00fcstzeit';
+      final m = Fahrtplaner.mittelFuer(event.id);
+      final womit = m == Fortbewegung.auto ? '' : ' (${m.label})';
+      return 'gerechnet$womit, mit ${Fahrtplaner.ruestzeit} Min R\u00fcstzeit';
     }
     if (!TravelService.ownTimesOf(event).isEmpty) {
       return 'fuer diesen Termin';
@@ -67,10 +87,18 @@ class FahrzeitZeile extends StatelessWidget {
   }
 
   /// Die ganze Zeile als Text. Reine Rechnung, darum leicht zu pruefen.
-  static String text(CalendarEvent event, {String? kalenderName}) {
+  static String text(CalendarEvent event,
+      {String? kalenderName, DateTime? jetzt}) {
     final vor = event.travelMinutesBefore;
     final nach = event.travelMinutesAfter;
-    if (vor <= 0 && nach <= 0) return 'Keine An-/Abfahrt';
+    if (vor <= 0 && nach <= 0) {
+      final ab = abWann(event, jetzt ?? DateTime.now());
+      if (ab != null) {
+        return 'Wird ab ${_tagUhr(ab)} gerechnet '
+            '(${Fahrtplaner.mittelFuer(event.id).label})';
+      }
+      return 'Keine An-/Abfahrt';
+    }
     final teile = <String>[
       if (vor > 0) 'Anfahrt $vor Min',
       if (nach > 0) 'Abfahrt $nach Min',

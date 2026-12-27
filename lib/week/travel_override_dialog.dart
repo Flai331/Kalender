@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../models/calendar_event.dart';
 import '../models/travel_times.dart';
+import '../models/fortbewegung.dart';
 import '../services/fahrtplaner.dart';
 import '../services/travel_service.dart';
 import '../widgets/travel_time_picker.dart';
@@ -45,6 +46,7 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
   int? _before;
   int? _after;
   bool _rechnet = false;
+  Fortbewegung? _mittel;
 
   String? get _seriesKey => TravelService.seriesKeyOf(widget.event);
   bool get _hasSeries => _seriesKey != null;
@@ -57,6 +59,7 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
     // Nutzer sieht — dann dort weitermachen. Sonst bei einer Serie die Serie
     // anbieten, denn das ist bei wiederkehrenden Terminen fast immer gemeint.
     _scope = (!eigen.isEmpty || !_hasSeries) ? _Scope.einzeln : _Scope.serie;
+    _mittel = Fahrtplaner.mittelAm(widget.event.id);
     _loadScope();
   }
 
@@ -94,6 +97,61 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
     if (mounted) Navigator.pop(context, true);
   }
 
+  /// Womit es zu diesem Termin geht. Null heisst: die Vorgabe aus den
+  /// Einstellungen.
+  Widget _mittelWahl() {
+    if ((widget.event.address ?? '').trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 14),
+        const Text('Womit',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+        const SizedBox(height: 6),
+        Wrap(
+          children: [
+            _mittelChip('Vorgabe (${Fahrtplaner.mittel.label})', null),
+            for (final m in Fortbewegung.values) _mittelChip(m.label, m),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _mittelChip(String text, Fortbewegung? m) {
+    final gewaehlt = _mittel == m;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8, bottom: 8),
+      child: GestureDetector(
+        onTap: () async {
+          setState(() => _mittel = m);
+          // Das Gemerkte faellt dabei weg - und wird gleich neu geholt.
+          await Fahrtplaner.setMittelAm(widget.event.id, m);
+          await _neuRechnen();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: gewaehlt
+                ? AppColors.primary.withValues(alpha: 0.2)
+                : AppColors.card,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+                color: gewaehlt ? AppColors.primary : AppColors.divider),
+          ),
+          child: Text(text,
+              style: TextStyle(
+                fontSize: 12,
+                color: gewaehlt ? AppColors.primary : AppColors.textSecondary,
+                fontWeight: gewaehlt ? FontWeight.w600 : FontWeight.normal,
+              )),
+        ),
+      ),
+    );
+  }
+
   /// Die gerechnete Fahrzeit - und der Knopf, sie jetzt neu zu holen.
   ///
   /// Sie erneuert sich sonst von selbst, aber erst, wenn sie zu alt ist
@@ -117,6 +175,7 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
               g == null
                   ? 'Noch nichts gerechnet'
                   : 'Gerechnet: ${Fahrtplaner.mitRuestzeit(g.minuten)} Min. '
+                      '${Fahrtplaner.mittelFuer(widget.event.id).label}, '
                       '${g.quelle.kurz} (${g.minuten} + '
                       '${Fahrtplaner.ruestzeit} Rüstzeit, Stand $uhr)',
               style: TextStyle(
@@ -229,6 +288,7 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
               inheritLabel: _inheritLabel,
               onChanged: (v) => setState(() => _after = v),
             ),
+            _mittelWahl(),
             _gerechnet(),
             const SizedBox(height: 12),
             const Text(

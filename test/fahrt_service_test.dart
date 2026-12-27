@@ -29,9 +29,9 @@ void main() {
 
   group('Wer gefragt wird', () {
     test('ohne Schluessel wird Google gar nicht erst behelligt', () async {
-      FahrtService.googleWeg = (_, __, ___, ____) async =>
+      FahrtService.googleWeg = (_, __, ___, ____, _____) async =>
           fail('ohne Schluessel darf da nichts hingehen');
-      FahrtService.osmWeg = (_, __) async => fertig(42, Fahrtquelle.osm);
+      FahrtService.osmWeg = (_, __, ___) async => fertig(42, Fahrtquelle.osm);
 
       final f = await FahrtService.rechnen(von: hier, nach: dort);
       expect(f.quelle, Fahrtquelle.osm);
@@ -42,8 +42,9 @@ void main() {
         () async {
       FahrtService.schluesselFuerTest('geheim');
       FahrtService.googleWeg =
-          (_, __, ___, ____) async => fertig(97, Fahrtquelle.google);
-      FahrtService.osmWeg = (_, __) async => fail('Google hat geantwortet');
+          (_, __, ___, ____, _____) async => fertig(97, Fahrtquelle.google);
+      FahrtService.osmWeg =
+          (_, __, ___) async => fail('Google hat geantwortet');
 
       final f = await FahrtService.rechnen(von: hier, nach: dort);
       expect(f.quelle, Fahrtquelle.google);
@@ -53,7 +54,7 @@ void main() {
     test('der Schluessel geht mit, nicht irgendein anderer', () async {
       FahrtService.schluesselFuerTest('abc123');
       String? gesehen;
-      FahrtService.googleWeg = (_, __, ___, key) async {
+      FahrtService.googleWeg = (_, __, ___, key, mittel) async {
         gesehen = key;
         return fertig(10, Fahrtquelle.google);
       };
@@ -65,8 +66,8 @@ void main() {
   group('Wenn einer ausfaellt', () {
     test('Google ohne Antwort schiebt auf OSRM weiter', () async {
       FahrtService.schluesselFuerTest('geheim');
-      FahrtService.googleWeg = (_, __, ___, ____) async => null;
-      FahrtService.osmWeg = (_, __) async => fertig(55, Fahrtquelle.osm);
+      FahrtService.googleWeg = (_, __, ___, ____, _____) async => null;
+      FahrtService.osmWeg = (_, __, ___) async => fertig(55, Fahrtquelle.osm);
 
       final f = await FahrtService.rechnen(von: hier, nach: dort);
       expect(f.quelle, Fahrtquelle.osm);
@@ -75,8 +76,8 @@ void main() {
     test('ein geworfener Fehler kippt die Kette nicht', () async {
       FahrtService.schluesselFuerTest('geheim');
       FahrtService.googleWeg =
-          (_, __, ___, ____) async => throw Exception('kaputt');
-      FahrtService.osmWeg = (_, __) async => fertig(55, Fahrtquelle.osm);
+          (_, __, ___, ____, _____) async => throw Exception('kaputt');
+      FahrtService.osmWeg = (_, __, ___) async => fertig(55, Fahrtquelle.osm);
 
       final f = await FahrtService.rechnen(von: hier, nach: dort);
       expect(f.quelle, Fahrtquelle.osm);
@@ -86,8 +87,8 @@ void main() {
         () async {
       FahrtService.schluesselFuerTest('geheim');
       FahrtService.googleWeg =
-          (_, __, ___, ____) async => throw Exception('kein Netz');
-      FahrtService.osmWeg = (_, __) async => throw Exception('kein Netz');
+          (_, __, ___, ____, _____) async => throw Exception('kein Netz');
+      FahrtService.osmWeg = (_, __, ___) async => throw Exception('kein Netz');
 
       final f = await FahrtService.rechnen(von: hier, nach: dort);
       expect(f.quelle, Fahrtquelle.gerechnet);
@@ -98,8 +99,8 @@ void main() {
 
     test('rechnen wirft nie', () async {
       FahrtService.schluesselFuerTest('geheim');
-      FahrtService.googleWeg = (_, __, ___, ____) async => throw 'roh';
-      FahrtService.osmWeg = (_, __) async => throw 'roh';
+      FahrtService.googleWeg = (_, __, ___, ____, _____) async => throw 'roh';
+      FahrtService.osmWeg = (_, __, ___) async => throw 'roh';
       await expectLater(
           FahrtService.rechnen(von: hier, nach: dort), completes);
     });

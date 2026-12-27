@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../app_colors.dart';
+import '../widgets/mittel_wahl.dart';
 import '../services/ics_service.dart';
 import '../services/category_service.dart';
 import '../widgets/category_picker.dart';
@@ -479,6 +480,28 @@ class _EventEditScreenState extends State<EventEditScreen> {
   /// Ohne diese Zeile stuende oben „20min" und der Wecker klingelte nach 23:
   /// der Benutzer saehe eine Zahl, die nicht die ist, nach der er geweckt
   /// wird.
+  /// Womit zu diesem Termin gerechnet wird. Erst, wenn es ihn gibt: ohne
+  /// Kennung ist nichts zu merken.
+  Widget _mittelZeile() {
+    final id = widget.event?.id;
+    if (id == null || (_addressCtrl.text.trim().isEmpty)) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, left: 24),
+      child: MittelWahl(
+        id: id,
+        gewaehlt: Fahrtplaner.mittelAm(id),
+        onWahl: (m) async {
+          await Fahrtplaner.setMittelAm(id, m);
+          if (!mounted) return;
+          setState(() {});
+          unawaited(DepartureReminderService.scheduleAll());
+        },
+      ),
+    );
+  }
+
   Widget _gerechneteZeile() {
     final id = widget.event?.id;
     final g = id == null ? null : Fahrtplaner.fuer(id);
@@ -784,6 +807,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
               inherited: _inherited.before,
               onChanged: (v) => setState(() => _travelBefore = v),
             ),
+            _mittelZeile(),
             _gerechneteZeile(),
             const SizedBox(height: 8),
             TravelTimePicker(
