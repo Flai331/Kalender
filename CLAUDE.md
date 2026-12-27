@@ -205,6 +205,26 @@ weiter aus `widget.event`, nicht aus der Vorlage.
 
 Tests: `test/einladung_test.dart` (7).
 
+**Eine .ics-Datei von Hand öffnen.** Damit „Kalender" in der Auswahl steht
+und sich als **Immer**-App einstellen lässt, reicht `text/calendar` nicht:
+
+- Dazu `text/x-vcalendar`, `application/ics`, `application/x-ics` — kaum
+  ein Dienst schickt denselben Typ
+- Und ein zweiter Filter **nach der Endung** (`pathPattern` `.*\\.ics` in
+  mehreren Punkt-Stufen, Schemata `content` und `file`, Typ `*/*`): ein
+  Browser-Download gibt oft gar keinen Typ mit. Ohne Auswahl gibt es auch
+  kein „Immer"
+- Ein `content://`-Verweis ohne Dateinamen im Pfad bleibt übrig: da zählt
+  nur der Typ, den der Anbieter meldet
+- Das „Immer" selbst gibt Android, nicht die App — und nur, wenn die
+  andere App die Auswahl dem System überlässt (nicht mit
+  `Intent.createChooser`)
+
+**Mehrere Termine in einer Datei** (Export statt Einladung): `termineAus`
+liest alle, und `_oeffne` fragt dann „Alle übernehmen" oder „Nur den
+ersten". Übernommen wird mit `adoptedAsOwn` (neue Kennung, Quelle `app`),
+sonst wären die übrigen stillschweigend weg.
+
 ## An- und Abfahrt im Blatt zum Termin (`week/fahrzeit_zeile.dart`)
 
 Im Blatt stand bisher nur, wann der Termin anfängt. Dass davor zwanzig

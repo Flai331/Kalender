@@ -86,5 +86,60 @@ END:VCALENDAR
     test('und nimmt auch .ics-Dateien an', () {
       expect(manifest.contains('text/calendar'), isTrue);
     });
+
+    test('auch die alten und ausgedachten Typen', () {
+      // Kaum ein Dienst schickt denselben Typ.
+      for (final typ in [
+        'text/x-vcalendar',
+        'application/ics',
+        'application/x-ics',
+      ]) {
+        expect(manifest.contains(typ), isTrue, reason: typ);
+      }
+    });
+
+    test('und eine Datei, die nur auf .ics endet', () {
+      // Ein Browser-Download gibt oft gar keinen Typ mit. Ohne diesen
+      // Filter stand die App bei genau den Dateien nicht in der Auswahl,
+      // die man von Hand öffnet — und ohne Auswahl gibt es kein „Immer".
+      expect(manifest.contains(r'android:pathPattern=".*\\.ics"'), isTrue);
+      expect(manifest.contains('android:scheme="content"'), isTrue);
+      expect(manifest.contains('android:scheme="file"'), isTrue);
+    });
+  });
+
+  group('Eine Datei mit mehreren Terminen', () {
+    String datei(List<String> titel) {
+      final b = StringBuffer('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n');
+      for (var i = 0; i < titel.length; i++) {
+        b.write('BEGIN:VEVENT\r\n'
+            'UID:u$i\r\n'
+            'SUMMARY:${titel[i]}\r\n'
+            'DTSTART:2026122${i + 1}T090000\r\n'
+            'DTEND:2026122${i + 1}T100000\r\n'
+            'END:VEVENT\r\n');
+      }
+      b.write('END:VCALENDAR\r\n');
+      return b.toString();
+    }
+
+    test('wird ganz gelesen, nicht nur der erste', () {
+      final alle = Einladung.termineAus({'ics': datei(['Hin', 'Zurueck'])});
+      expect(alle.length, 2);
+      expect(alle.map((e) => e.title), containsAll(['Hin', 'Zurueck']));
+    });
+
+    test('ein einzelner Termin bleibt ein einzelner', () {
+      expect(Einladung.termineAus({'ics': datei(['Hin'])}).length, 1);
+    });
+
+    test('ohne Datei ist die Liste leer', () {
+      expect(Einladung.termineAus({'titel': 'Treffen'}), isEmpty);
+      expect(Einladung.termineAus({'ics': '   '}), isEmpty);
+    });
+
+    test('kaputtes ICS wirft nicht', () {
+      expect(Einladung.termineAus({'ics': 'BEGIN:VCALENDAR'}), isEmpty);
+    });
   });
 }

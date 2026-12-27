@@ -71,13 +71,43 @@
                 <data android:mimeType="vnd.android.cursor.dir/event" />
             </intent-filter>
             <!-- Eine Einladung als Datei: .ics aus einer Mail oder einem
-                 Anhang, geoeffnet oder geteilt. -->
+                 Anhang, geoeffnet oder geteilt.
+
+                 Mehrere Typen, weil kaum einer denselben schickt: der
+                 richtige ist text/calendar, der alte text/x-vcalendar, und
+                 mancher Dienst denkt sich etwas aus. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/x-vcalendar" />
+                <data android:mimeType="application/ics" />
+                <data android:mimeType="application/x-ics" />
+                <data android:mimeType="application/hbs-vcs" />
+            </intent-filter>
+            <!-- Dieselbe Datei, nach der Endung.
+
+                 Ein Browser-Download und mancher Dateiverwalter geben gar
+                 keinen Typ mit oder "application/octet-stream". Ohne diesen
+                 Filter stand die App bei genau den Dateien nicht in der
+                 Auswahl, die man von Hand oeffnet - und ohne Auswahl gibt
+                 es auch kein "Immer". Der Pfad muss auf .ics enden, der
+                 Typ ist dabei egal. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.ics" />
+                <data android:pathPattern=".*\\..*\\.ics" />
+                <data android:pathPattern=".*\\..*\\..*\\.ics" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.ics" />
+                <data android:pathSuffix=".ics" />
             </intent-filter>
         </activity>
 
