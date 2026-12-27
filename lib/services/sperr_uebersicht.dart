@@ -8,6 +8,7 @@ import 'geraete_schreiber.dart';
 import 'ics_service.dart';
 import 'local_service.dart';
 import 'reminder_service.dart';
+import 'travel_service.dart';
 import 'widget_service.dart';
 
 /// Eine Zeile der Uebersicht: wann, was, und ob es ein To-do ist.
@@ -15,11 +16,16 @@ import 'widget_service.dart';
 /// [text] ist beides in einer Zeile ("14:00  Zahnarzt") - so braucht es
 /// die Meldung. [zeit] und [titel] stehen zusaetzlich einzeln da, weil das
 /// Widget sie in zwei Spalten setzt.
+///
+/// [fahrt] sagt, wann man losfahren muss und wann man zurueck ist
+/// ("losfahren 17:31") - leer, wenn keine Fahrzeit dranhaengt. Das ist die
+/// Uhrzeit, nach der man sich wirklich richtet.
 typedef Zeile = ({
   DateTime wann,
   String zeit,
   String titel,
   String text,
+  String fahrt,
   bool istTodo,
 });
 
@@ -103,6 +109,16 @@ class SperrUebersicht {
     return '${t.day}.${t.month}. ${_hm(t)}';
   }
 
+  /// Wann man losfahren muss, und wann man zurueck ist.
+  ///
+  /// Gerechnet auf dem Zeitpunkt, damit es ueber Mitternacht stimmt.
+  static String _fahrt(DateTime start, DateTime ende, int vor, int nach) {
+    return [
+      if (vor > 0) 'losfahren ${_hm(start.subtract(Duration(minutes: vor)))}',
+      if (nach > 0) 'zur\u00fcck ${_hm(ende.add(Duration(minutes: nach)))}',
+    ].join(', ');
+  }
+
   /// Der geplante Anfang eines To-dos - null, wenn es nicht eingeplant ist.
   static DateTime? _beginn(Todo t) {
     final tag = t.scheduledDate;
@@ -129,11 +145,19 @@ class SperrUebersicht {
       if (!e.startTime.isBefore(bis)) continue;
       if (e.endTime.isBefore(jetzt)) continue;
       final wann = e.isAllDay ? 'ganztägig' : _wann(e.startTime, jetzt);
+      // Zu einem ganztaegigen Termin faehrt man nicht um 00:00 los.
+      final fahrt = e.isAllDay
+          ? ''
+          : _fahrt(e.startTime, e.endTime, e.travelMinutesBefore,
+              e.travelMinutesAfter);
       out.add((
         wann: e.startTime,
         zeit: wann,
         titel: e.title,
-        text: '$wann  ${e.title}',
+        text: fahrt.isEmpty
+            ? '$wann  ${e.title}'
+            : '$wann  ${e.title} · $fahrt',
+        fahrt: fahrt,
         istTodo: false,
       ));
     }
@@ -147,11 +171,16 @@ class SperrUebersicht {
       // verschwindet nach seiner geplanten Dauer.
       final ende = start.add(Duration(minutes: t.estimatedMinutes));
       if (ende.isBefore(jetzt) && t.status == TodoStatus.pending) continue;
+      final fahrt = _fahrt(
+          start, ende, t.travelMinutesBefore, t.travelMinutesAfter);
       out.add((
         wann: start,
         zeit: _wann(start, jetzt),
         titel: t.title,
-        text: '${_wann(start, jetzt)}  ${t.title} (To-do)',
+        text: fahrt.isEmpty
+            ? '${_wann(start, jetzt)}  ${t.title} (To-do)'
+            : '${_wann(start, jetzt)}  ${t.title} (To-do) · $fahrt',
+        fahrt: fahrt,
         istTodo: true,
       ));
     }
@@ -220,8 +249,13 @@ class SperrUebersicht {
   }) async {
     try {
       final zeit = jetzt ?? DateTime.now();
-      final alleTodos = todos ?? await LocalService.getAllTodos();
-      final alleTermine = termine ?? await _termine();
+      // Die Fahrzeiten stehen nicht am Datensatz, sie werden aufgeloest
+      // (TravelService.resolve). Ohne das stuende hier nie eine.
+      if (!TravelService.isLoaded) await TravelService.load();
+      final alleTodos = TravelService.resolveTodos(
+          todos ?? await LocalService.getAllTodos());
+      final alleTermine =
+          TravelService.resolveAll(termine ?? await _termine());
       final alle = zeilen(alleTermine, alleTodos, zeit,
           nurTodos: await nurTodos());
 
@@ -230,7 +264,12 @@ class SperrUebersicht {
       // nicht am Schalter fuer die Meldung.
       await WidgetService.anstehend([
         for (final z in alle)
-          {'zeit': z.zeit, 'titel': z.titel, 'istTodo': z.istTodo},
+          {
+            'zeit': z.zeit,
+            'titel': z.titel,
+            'fahrt': z.fahrt,
+            'istTodo': z.istTodo
+          },
       ]);
 
       if (!await istAn()) {

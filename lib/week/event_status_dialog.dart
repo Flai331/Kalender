@@ -91,30 +91,7 @@ class EventStatusDialog extends StatelessWidget {
     );
   }
 
-  static String _hm(int totalMin) {
-    final h = (totalMin ~/ 60) % 24;
-    final m = totalMin.abs() % 60;
-    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
-  }
-
-  String get _timeLabel {
-    final s = event.startTime;
-    final e = event.endTime;
-    final startMin = s.hour * 60 + s.minute;
-    final endMin   = e.hour * 60 + e.minute;
-    final before   = event.travelMinutesBefore;
-    final after    = event.travelMinutesAfter;
-
-    final lines = <String>[];
-    if (before > 0) {
-      lines.add('🚗 Losfahren: ${_hm(startMin - before)}');
-    }
-    lines.add('${_hm(startMin)} – ${_hm(endMin)}');
-    if (after > 0) {
-      lines.add('🏠 Rückkunft: ${_hm(endMin + after)}');
-    }
-    return lines.join('\n');
-  }
+  String get _timeLabel => FahrzeitZeile.zeitLabel(event);
 
   List<Widget> _buildActions(BuildContext context) {
     final actions = <Widget>[];

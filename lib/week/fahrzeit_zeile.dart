@@ -22,6 +22,31 @@ class FahrzeitZeile extends StatelessWidget {
 
   const FahrzeitZeile({super.key, required this.event, this.kalenderName});
 
+  static String _zwei(int n) => n.toString().padLeft(2, '0');
+
+  static String _uhr(DateTime t) => '${_zwei(t.hour)}:${_zwei(t.minute)}';
+
+  static String _tagUhr(DateTime t) =>
+      '${_zwei(t.day)}.${_zwei(t.month)} ${_uhr(t)}';
+
+  /// Losfahren, Zeitraum, Rueckkunft - als mehrzeilige Beschriftung.
+  ///
+  /// Gerechnet wird auf dem Zeitpunkt, nicht auf Minuten seit Mitternacht:
+  /// sonst stand vor einem Termin um 00:10 mit zwanzig Minuten Anfahrt
+  /// "00:10" statt "23:50" da.
+  static String zeitLabel(CalendarEvent e, {bool mitDatum = false}) {
+    String f(DateTime t) => mitDatum ? _tagUhr(t) : _uhr(t);
+    final vor = e.travelMinutesBefore;
+    final nach = e.travelMinutesAfter;
+    final los = e.startTime.subtract(Duration(minutes: vor));
+    final zurueck = e.endTime.add(Duration(minutes: nach));
+    return [
+      if (vor > 0) '\u{1F697} Losfahren: ${f(los)}',
+      '${f(e.startTime)} \u2013 ${f(e.endTime)}',
+      if (nach > 0) '\u{1F3E0} R\u00fcckkunft: ${f(zurueck)}',
+    ].join('\n');
+  }
+
   /// Woher die geltenden Minuten kommen.
   static String herkunft(CalendarEvent event, {String? kalenderName}) {
     // Die gerechnete Fahrzeit sticht jede eingestellte Zahl (siehe

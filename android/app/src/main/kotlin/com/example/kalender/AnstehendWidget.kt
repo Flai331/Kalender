@@ -70,6 +70,7 @@ class AnstehendWidget : GlanceAppWidget() {
                     AnstehendZeile(
                         zeit = z.optString("zeit", ""),
                         titel = z.optString("titel", ""),
+                        fahrt = z.optString("fahrt", ""),
                         istTodo = z.optBoolean("istTodo", false),
                     )
                 )
@@ -81,7 +82,13 @@ class AnstehendWidget : GlanceAppWidget() {
     }
 }
 
-data class AnstehendZeile(val zeit: String, val titel: String, val istTodo: Boolean)
+data class AnstehendZeile(
+    val zeit: String,
+    val titel: String,
+    /** "losfahren 17:31" - leer, wenn keine Fahrzeit dranhaengt. */
+    val fahrt: String,
+    val istTodo: Boolean,
+)
 
 @Composable
 fun AnstehendInhalt(context: Context, zeilen: List<AnstehendZeile>) {
@@ -146,7 +153,8 @@ private fun Kopf() {
 }
 
 /**
- * Ein Eintrag: Balken, Uhrzeit, Titel.
+ * Ein Eintrag: Balken, Uhrzeit, Titel - und darunter, wenn es eine gibt,
+ * die Fahrzeit.
  *
  * Der Balken statt gefaerbter Schrift - die Uhrzeit bleibt so auch auf
  * einem hellen Hintergrundbild lesbar, und das Auge findet die Spalte.
@@ -160,7 +168,10 @@ private fun Zeile(z: AnstehendZeile, hervor: Boolean) {
         Box(
             modifier = GlanceModifier
                 .width(3.dp)
-                .height(if (hervor) 22.dp else 18.dp)
+                .height(
+                    if (z.fahrt.isNotEmpty()) 30.dp
+                    else if (hervor) 22.dp else 18.dp
+                )
                 .cornerRadius(2.dp)
                 .background(
                     if (z.istTodo) GlanceTheme.colors.primary
@@ -178,15 +189,27 @@ private fun Zeile(z: AnstehendZeile, hervor: Boolean) {
             maxLines = 1,
             modifier = GlanceModifier.width(74.dp),
         )
-        Text(
-            text = z.titel,
-            style = TextStyle(
-                color = GlanceTheme.colors.onSurface,
-                fontSize = if (hervor) 14.sp else 13.sp,
-                fontWeight = if (hervor) FontWeight.Medium else FontWeight.Normal,
-            ),
-            maxLines = 1,
-        )
+        Column {
+            Text(
+                text = z.titel,
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSurface,
+                    fontSize = if (hervor) 14.sp else 13.sp,
+                    fontWeight = if (hervor) FontWeight.Medium else FontWeight.Normal,
+                ),
+                maxLines = 1,
+            )
+            if (z.fahrt.isNotEmpty()) {
+                Text(
+                    text = z.fahrt,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 10.sp,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

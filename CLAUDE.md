@@ -224,7 +224,27 @@ Blättern (eigener Termin und importierter).
 - **Fallstrick:** der Serien-Schlüssel heißt `ics:<uid>`, nicht `<uid>` —
   `seriesKeyOf()` setzt das Präfix selbst
 
-Tests: `test/fahrzeit_zeile_test.dart` (6).
+Dieselbe Datei rechnet auch die **Beschriftung** mit Losfahren und
+Rückkunft (`FahrzeitZeile.zeitLabel`, mit `mitDatum:` für das Blatt zum
+importierten Termin, wo auch der Tag dabeisteht). Beide Blätter nehmen
+sie; das Blatt zum eigenen Termin rechnete vorher auf Minuten seit
+Mitternacht und schrieb vor einem Termin um 00:10 mit zwanzig Minuten
+Anfahrt „00:10" statt „23:50".
+
+Dasselbe steht jetzt auch **auf dem Sperrbildschirm und in der Meldung**:
+`Zeile.fahrt` („losfahren 17:31, zurück 18:41") hängt in der Meldung
+hinter dem Titel und steht im Widget als kleine zweite Zeile darunter.
+
+- `aktualisieren()` löst die Fahrzeiten erst auf
+  (`TravelService.resolveTodos`/`resolveAll`, bei Bedarf mit `load()`) —
+  am Datensatz stehen sie nicht, ohne das stünde dort nie eine
+- Bei einem ganztägigen Termin bleibt sie leer: dorthin fährt man nicht
+  um 00:00 los
+- Das Widget liest `fahrt` aus demselben JSON; der Balken links wird
+  höher (30 dp), wenn zwei Zeilen dastehen
+
+Tests: `test/fahrzeit_zeile_test.dart` (10), `test/sperr_uebersicht_test.dart`
+(Gruppe „Fahrzeit").
 
 ## Über Mitternacht, und die Sprache der Dialoge
 

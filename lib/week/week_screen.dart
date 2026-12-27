@@ -816,8 +816,14 @@ class WeekScreenState extends State<WeekScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${_fmt(event.startTime)} – ${_fmt(event.endTime)}',
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                // Mit Losfahren und Rueckkunft, wie im Blatt zum eigenen
+                // Termin: die Uhrzeit zum Aufbrechen ist die, nach der man
+                // sich richtet.
+                FahrzeitZeile.zeitLabel(event, mitDatum: true),
+                style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                    height: 1.6),
               ),
               _kalenderZeile(event),
               // Was an An- und Abfahrt haengt: vorher sah man das erst,

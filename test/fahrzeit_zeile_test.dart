@@ -72,6 +72,45 @@ void main() {
     expect(FahrzeitZeile.text(e), 'Abfahrt 25 Min — Vorgabe');
   });
 
+  group('Losfahren und R\u00fcckkunft', () {
+    test('ohne Fahrzeit steht nur der Zeitraum da', () {
+      expect(FahrzeitZeile.zeitLabel(termin()), '17:51 \u2013 18:21');
+    });
+
+    test('mit Fahrzeit steht davor und dahinter eine Zeile', () async {
+      await TravelService.setCalendarTimes(
+          'app', const TravelTimes(before: 20, after: 20));
+      final e = TravelService.resolve(termin());
+      expect(
+          FahrzeitZeile.zeitLabel(e),
+          '\u{1F697} Losfahren: 17:31\n'
+          '17:51 \u2013 18:21\n'
+          '\u{1F3E0} R\u00fcckkunft: 18:41');
+    });
+
+    test('mit Datum, wie im Blatt zum importierten Termin', () async {
+      await TravelService.setCalendarTimes(
+          'app', const TravelTimes(before: 20));
+      final e = TravelService.resolve(termin());
+      expect(FahrzeitZeile.zeitLabel(e, mitDatum: true),
+          '\u{1F697} Losfahren: 27.12 17:31\n27.12 17:51 \u2013 27.12 18:21');
+    });
+
+    test('ueber Mitternacht: 20 Minuten vor 00:10 ist 23:50', () async {
+      await TravelService.setCalendarTimes(
+          'app', const TravelTimes(before: 20));
+      final nachts = CalendarEvent(
+        id: 'n1',
+        title: 'Nachtschicht',
+        startTime: DateTime(2026, 12, 28, 0, 10),
+        endTime: DateTime(2026, 12, 28, 6, 0),
+      );
+      final e = TravelService.resolve(nachts);
+      expect(FahrzeitZeile.zeitLabel(e),
+          '\u{1F697} Losfahren: 23:50\n00:10 \u2013 06:00');
+    });
+  });
+
   test('zu einem Termin zur Kenntnis faehrt man nicht hin', () async {
     await TravelService.setCalendarTimes(
         'app', const TravelTimes(before: 20, after: 20));

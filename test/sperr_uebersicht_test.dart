@@ -11,9 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Die Übersicht auf dem Sperrbildschirm: was als Nächstes ansteht.
 ///
-/// Echte Sperrbildschirm-Widgets gibt es auf Android-Telefonen nicht — eine
-/// stille, bleibende Meldung mit sichtbarem Text ist die Stelle, an der eine
-/// App dort etwas hinschreiben kann.
+/// Zweimal dasselbe, an zwei Stellen: seit Android 16 als Widget im Streifen
+/// neben dem Sperrbildschirm, und als stille, bleibende Meldung mit
+/// sichtbarem Text für alle anderen.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -21,7 +21,7 @@ void main() {
 
   CalendarEvent termin(String titel, int stunde,
           {int minute = 0, int dauer = 60, bool ganztag = false,
-          bool nurInfo = false, int tag = 23}) =>
+          bool nurInfo = false, int tag = 23, int vor = 0, int nach = 0}) =>
       CalendarEvent(
         id: 'e-$titel',
         title: titel,
@@ -30,11 +30,13 @@ void main() {
         endTime: DateTime(2026, 11, tag, stunde, minute + dauer),
         isAllDay: ganztag,
         infoOnly: nurInfo,
+        travelMinutesBefore: vor,
+        travelMinutesAfter: nach,
       );
 
   Todo todo(String titel, {int? stunde, int minute = 0, int tag = 23,
           int dauer = 30, TodoStatus status = TodoStatus.pending,
-          bool fertig = false}) =>
+          bool fertig = false, int vor = 0, int nach = 0}) =>
       Todo(
         id: 't-$titel',
         createdAt: DateTime(2026, 11, 1),
@@ -46,7 +48,55 @@ void main() {
         scheduledStartMinute: minute,
         status: status,
         isCompleted: fertig,
+        travelMinutesBefore: vor,
+        travelMinutesAfter: nach,
       );
+
+  group('Fahrzeit', () {
+    test('ohne Fahrzeit steht nichts Zusätzliches da', () {
+      final z = SperrUebersicht.zeilen([termin('Team', 10)], [], jetzt);
+      expect(z.single.fahrt, '');
+      expect(z.single.text, '10:00  Team');
+    });
+
+    test('ein Termin sagt, wann man losfahren muss', () {
+      final z = SperrUebersicht.zeilen(
+          [termin('Zahnarzt', 14, vor: 20)], [], jetzt);
+      expect(z.single.fahrt, 'losfahren 13:40');
+      expect(z.single.text, '14:00  Zahnarzt · losfahren 13:40');
+    });
+
+    test('mit Rückfahrt steht beides da', () {
+      final z = SperrUebersicht.zeilen(
+          [termin('Zahnarzt', 14, vor: 20, nach: 25)], [], jetzt);
+      expect(z.single.fahrt, 'losfahren 13:40, zurück 15:25');
+    });
+
+    test('auch ein To-do', () {
+      final z = SperrUebersicht.zeilen(
+          [], [todo('Keller', stunde: 11, vor: 15, nach: 15)], jetzt);
+      expect(z.single.fahrt, 'losfahren 10:45, zurück 11:45');
+      expect(z.single.text,
+          '11:00  Keller (To-do) · losfahren 10:45, zurück 11:45');
+    });
+
+    test('ueber Mitternacht stimmt die Uhrzeit', () {
+      final z = SperrUebersicht.zeilen(
+          [termin('Nachtschicht', 0, dauer: 120, tag: 24, vor: 20)],
+          [],
+          jetzt);
+      expect(z.single.fahrt, 'losfahren 23:40');
+    });
+
+    test('zu einem ganztägigen Termin fährt man nicht um 00:00 los', () {
+      final z = SperrUebersicht.zeilen(
+          [termin('Urlaub', 0, dauer: 24 * 60, ganztag: true, vor: 20)],
+          [],
+          jetzt);
+      expect(z.single.fahrt, '');
+      expect(z.single.text, 'ganztägig  Urlaub');
+    });
+  });
 
   group('Was dasteht', () {
     test('Termine und To-dos in einer Reihe, nach Zeit', () {
