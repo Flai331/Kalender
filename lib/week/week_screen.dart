@@ -11,6 +11,7 @@ import '../models/todo.dart';
 import '../models/yearly_checklist.dart';
 import '../models/sonnenlauf.dart';
 import '../services/daylight_service.dart';
+import '../models/reichweite.dart';
 import '../services/geraete_kalender_service.dart';
 import '../services/departure_reminder_service.dart';
 import '../services/listen_service.dart';
@@ -24,6 +25,7 @@ import '../services/todo_freigabe_service.dart';
 import '../services/travel_service.dart';
 import '../services/widget_service.dart';
 import '../services/geraete_schreiber.dart';
+import 'serien_frage.dart';
 import '../services/ics_service.dart';
 import '../models/ics_source.dart';
 import 'week_day_column.dart';
@@ -503,6 +505,90 @@ class WeekScreenState extends State<WeekScreen>
     }
   }
 
+  /// Nimmt einen Termin aus dem Kalender des Handys heraus - richtig, auf
+  /// allen Geraeten, die diesen Kalender haben.
+  ///
+  /// Anders als "Ausblenden": das versteckt ihn nur hier und laesst ihn
+  /// drueben stehen. Darum gibt es diesen Knopf auch nur bei Terminen aus
+  /// einem Handy-Kalender; in einem Abonnement aus dem Netz darf die App
+  /// nicht schreiben.
+  Future<void> _druebenLoeschen(CalendarEvent event) async {
+    final serie = GeraeteKalenderService.istWiederholung(event.id);
+    final Reichweite? weite = serie
+        ? await serienFrage(context, titel: event.title, loeschen: true)
+        : (await _loeschenBestaetigen(event))
+            ? Reichweite.nurDieser
+            : null;
+    if (weite == null || !mounted) return;
+    final ok =
+        await GeraeteSchreiber.druebenEntfernen(event.id, reichweite: weite);
+    if (!mounted) return;
+    if (!ok) {
+      // Meist: der Kalender laesst sich nur lesen. Ausblenden geht immer,
+      // also steht es gleich als Ausweg daneben.
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text(
+            'Das hat der Kalender nicht angenommen — vielleicht ist er '
+            'nur zum Lesen.'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'Ausblenden',
+          onPressed: () => _ausblenden(event),
+        ),
+      ));
+      return;
+    }
+    await _loadIcsEvents();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(weite == Reichweite.nurDieser
+          ? '${event.title} gelöscht'
+          : '${event.title}: ${weite.label.toLowerCase()} gelöscht'),
+      duration: const Duration(seconds: 4),
+    ));
+  }
+
+  /// Die Rueckfrage vor dem Loeschen eines einzelnen Termins.
+  Future<bool> _loeschenBestaetigen(CalendarEvent event) async {
+    final ja = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Im Kalender löschen?',
+            style: TextStyle(color: AppColors.textPrimary)),
+        content: Text(
+          '„${event.title}" wird aus dem Kalender des Handys entfernt '
+          '— auf allen Geräten, die ihn haben. Einen ganzen Kalender '
+          'nur verstecken geht in den Einstellungen.',
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Behalten',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Löschen',
+                style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    return ja == true;
+  }
+
+  /// Nur hier verstecken, drueben stehen lassen.
+  Future<void> _ausblenden(CalendarEvent event) async {
+    _overriddenIcsIds.add(event.id);
+    await _saveOverrides();
+    if (!mounted) return;
+    setState(() {
+      _icsEvents = _icsEvents.where((e) => e.id != event.id).toList();
+    });
+  }
+
   /// Einen ausgeblendeten Termin wieder zeigen.
   ///
   /// Ausblenden loescht drueben nichts - es merkt sich nur eine Kennung.
@@ -864,10 +950,15 @@ class WeekScreenState extends State<WeekScreen>
               child: const Text('Schließen',
                   style: TextStyle(color: AppColors.textSecondary)),
             ),
+            // Im Kalender des Handys darf die App wirklich loeschen - dort
+            // steht der Termin, und sie hat Schreibrecht. Ein Abonnement
+            // aus dem Netz liest sie nur: dort bleibt "Ausblenden" die
+            // ehrliche Wahl, denn drueben loeschen kann sie nicht.
             TextButton(
-              onPressed: () => Navigator.pop(ctx, 'delete'),
-              child: const Text('Ausblenden',
-                  style: TextStyle(color: Colors.redAccent)),
+              onPressed: () =>
+                  Navigator.pop(ctx, istGeraet ? 'erase' : 'delete'),
+              child: Text(istGeraet ? 'Löschen' : 'Ausblenden',
+                  style: const TextStyle(color: Colors.redAccent)),
             ),
             // Zu einem Termin, der nur zur Kenntnis dasteht, faehrt man
             // nicht hin: resolve() erzwingt dort 0/0. Der Knopf wuerde einen
@@ -923,6 +1014,10 @@ class WeekScreenState extends State<WeekScreen>
             ),
           ));
         }
+        return;
+      }
+      if (action == 'erase') {
+        await _druebenLoeschen(event);
         return;
       }
       if (action == 'navi') {

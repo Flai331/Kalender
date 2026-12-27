@@ -1973,7 +1973,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'Wo eine Adresse oder ein Karten-Link am Termin steht, '
                     'rechnet die App beim Stellen der Wecker den Weg vom '
                     'jetzigen Standort aus — und nimmt die Zahl statt der '
-                    'eingestellten Minuten.',
+                    'eingestellten Minuten. Auf jede gerechnete Fahrt kommen '
+                    'fünf Minuten Rüstzeit obendrauf, für Jacke, '
+                    'Schlüssel und Einparken; eine von Hand eingetragene '
+                    'Zahl bleibt, wie sie ist.',
                     style: TextStyle(
                         color: AppColors.textSecondary, fontSize: 12)),
                 value: _fahrzeitAn,

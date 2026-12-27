@@ -2,8 +2,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
+import '../models/reichweite.dart';
 import '../app_colors.dart';
 import '../widgets/mittel_wahl.dart';
+import 'serien_frage.dart';
 import '../services/ics_service.dart';
 import '../services/category_service.dart';
 import '../widgets/category_picker.dart';
@@ -415,16 +417,33 @@ class _EventEditScreenState extends State<EventEditScreen> {
   }
 
   /// Speichern im Kalender des Handys, an Ort und Stelle.
+  ///
+  /// Gehoert der Termin zu einer Serie, wird vorher gefragt, wie weit die
+  /// Aenderung reicht - dieselbe Frage wie beim Loeschen.
   Future<void> _speichernDrueben() async {
+    final serie = GeraeteKalenderService.istWiederholung(widget.event!.id);
+    Reichweite weite = Reichweite.nurDieser;
+    if (serie) {
+      final gewaehlt = await serienFrage(context,
+          titel: widget.event!.title, loeschen: false);
+      if (gewaehlt == null || !mounted) return;
+      weite = gewaehlt;
+    }
     setState(() => _saving = true);
-    final ok = await GeraeteSchreiber.druebenAendern(_bauenDrueben());
+    final ok = await GeraeteSchreiber.druebenAendern(_bauenDrueben(),
+        reichweite: weite);
     if (!mounted) return;
     setState(() => _saving = false);
     if (!ok) {
       showInfoSnack(
           context,
-          'Das hat der Kalender nicht angenommen. Vielleicht ist er nur '
-          'zum Lesen — dann hilft nur „In die App übernehmen“.');
+          weite.trifftSerie
+              ? 'Das hat der Kalender nicht angenommen. Ein anderer '
+                  'Wochentag lässt sich für eine ganze Serie nicht '
+                  'setzen — dafür geht nur „Nur dieser Termin“.'
+              : 'Das hat der Kalender nicht angenommen. Vielleicht ist er '
+                  'nur zum Lesen — dann hilft nur „In die App '
+                  'übernehmen“.');
       return;
     }
     // Wahr heisst: die Wochenansicht muss den Kalender neu lesen. Die
@@ -531,11 +550,18 @@ class _EventEditScreenState extends State<EventEditScreen> {
   /// Nimmt den Termin aus dem Kalender des Handys — richtig, nicht nur
   /// aus dieser Ansicht.
   ///
-  /// „Ausblenden" im Tipp-Dialog macht etwas anderes: es versteckt ihn
-  /// hier und laesst ihn drueben stehen. Beides hat seinen Platz, und der
-  /// Unterschied muss im Text stehen.
+  /// Bei einem Termin aus einem Abonnement im Netz gibt es das nicht: dort
+  /// darf die App nur lesen, und „Ausblenden" versteckt ihn bloss hier.
+  /// Der Unterschied muss im Text stehen, sonst wundert man sich.
   Future<void> _druebenLoeschen() async {
     final serie = GeraeteKalenderService.istWiederholung(widget.event!.id);
+    if (serie) {
+      final weite = await serienFrage(context,
+          titel: widget.event!.title, loeschen: true);
+      if (weite == null || !mounted) return;
+      await _wirklichLoeschen(weite);
+      return;
+    }
     final wo = _druebenName == null ? 'dem Kalender' : '„$_druebenName“';
     final ja = await showDialog<bool>(
       context: context,
@@ -549,8 +575,8 @@ class _EventEditScreenState extends State<EventEditScreen> {
                   'der Serie bleiben stehen. Auf allen Geräten, die '
                   'diesen Kalender haben.'
               : 'Der Termin wird aus $wo entfernt — auf allen Geräten, '
-                  'die diesen Kalender haben. Nur hier ausblenden geht im '
-                  'Tipp-Dialog mit „Ausblenden".',
+                  'die diesen Kalender haben. Einen ganzen Kalender nur '
+                  'verstecken geht in den Einstellungen.',
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
@@ -568,8 +594,14 @@ class _EventEditScreenState extends State<EventEditScreen> {
       ),
     );
     if (ja != true || !mounted) return;
+    await _wirklichLoeschen(Reichweite.nurDieser);
+  }
+
+  /// Der Teil nach der Rueckfrage - fuer beide Wege derselbe.
+  Future<void> _wirklichLoeschen(Reichweite weite) async {
     setState(() => _saving = true);
-    final ok = await GeraeteSchreiber.druebenEntfernen(widget.event!.id);
+    final ok = await GeraeteSchreiber.druebenEntfernen(widget.event!.id,
+        reichweite: weite);
     if (!mounted) return;
     setState(() => _saving = false);
     if (!ok) {
@@ -594,8 +626,9 @@ class _EventEditScreenState extends State<EventEditScreen> {
             'Änderungen kommen dort nicht an — dafür gibt es '
             '„In die App übernehmen“.'
         : serie
-            ? '$wo Er gehört zu einer Serie: geändert wird nur dieser '
-                'eine Termin, die übrigen bleiben, wie sie sind.'
+            ? '$wo Er gehört zu einer Serie: beim Speichern wird gefragt, ob '
+                'nur dieser Termin, alle folgenden oder die ganze Serie '
+                'sich ändern soll.'
             : '$wo Änderungen stehen gleich dort — und damit überall, '
                 'wo dieser Kalender hinsynchronisiert.';
     return Container(

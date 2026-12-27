@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/calendar_event.dart';
+import '../models/reichweite.dart';
 import 'geraete_kalender_service.dart';
 
 /// Schreibt die eigenen Termine in **einen** Kalender des Handys.
@@ -88,6 +89,8 @@ class GeraeteSchreiber {
     anlegenHaken = null;
     aendernHaken = null;
     loeschenHaken = null;
+    serieLoeschenHaken = null;
+    serieAendernHaken = null;
     lesenHaken = null;
   }
 
@@ -429,11 +432,18 @@ class GeraeteSchreiber {
   ///
   /// Bei einer Wiederholung aus einer Serie aendert das Plugin nur diesen
   /// einen Termin und loest ihn dafuer aus der Serie heraus.
-  static Future<bool> druebenAendern(CalendarEvent event) async {
+  static Future<bool> druebenAendern(CalendarEvent event,
+      {Reichweite reichweite = Reichweite.nurDieser}) async {
     final instanz = GeraeteKalenderService.instanzAus(event.id);
     if (instanz == null) return false;
+    final serie = reichweite.trifftSerie &&
+        GeraeteKalenderService.istWiederholung(event.id);
     try {
-      await _aendern(instanz, event, event.endTime);
+      if (serie) {
+        await (serieAendernHaken ?? _serieAendern)(instanz, event, reichweite);
+      } else {
+        await _aendern(instanz, event, event.endTime);
+      }
       return true;
     } catch (_) {
       // Nur lesbar, von Hand geloescht, oder die Kennung ist nach einer
@@ -443,11 +453,22 @@ class GeraeteSchreiber {
   }
 
   /// Nimmt einen Termin aus dem Handy-Kalender weg, in dem er liegt.
-  static Future<bool> druebenEntfernen(String appId) async {
+  ///
+  /// [reichweite] gilt nur fuer eine Wiederholung aus einer Serie: ein
+  /// einzelner Termin kennt kein "alle folgenden". Der Aufrufer fragt
+  /// vorher (siehe `week/serien_frage.dart`) - hier wird nur ausgefuehrt.
+  static Future<bool> druebenEntfernen(String appId,
+      {Reichweite reichweite = Reichweite.nurDieser}) async {
     final instanz = GeraeteKalenderService.instanzAus(appId);
     if (instanz == null) return false;
+    final serie =
+        reichweite.trifftSerie && GeraeteKalenderService.istWiederholung(appId);
     try {
-      await (loeschenHaken ?? _loeschen)(instanz);
+      if (serie) {
+        await (serieLoeschenHaken ?? _serieLoeschen)(instanz, reichweite);
+      } else {
+        await (loeschenHaken ?? _loeschen)(instanz);
+      }
       return true;
     } catch (_) {
       return false;
@@ -498,6 +519,13 @@ class GeraeteSchreiber {
   @visibleForTesting
   static Future<void> Function(String drueben)? loeschenHaken;
   @visibleForTesting
+  static Future<void> Function(String drueben, Reichweite reichweite)?
+      serieLoeschenHaken;
+  @visibleForTesting
+  static Future<void> Function(
+      String drueben, CalendarEvent event, Reichweite reichweite)?
+      serieAendernHaken;
+  @visibleForTesting
   static Future<List<Drueben>> Function(
       String kalender, DateTime von, DateTime bis)? lesenHaken;
 
@@ -537,6 +565,38 @@ class GeraeteSchreiber {
 
   static Future<void> _loeschen(String drueben) =>
       dc.DeviceCalendar.instance.deleteEvent(instanceId: drueben);
+
+  static dc.EventSpan _span(Reichweite r) =>
+      r == Reichweite.ganzeSerie
+          ? dc.EventSpan.allEvents
+          : dc.EventSpan.thisAndFollowing;
+
+  static Future<void> _serieLoeschen(String drueben, Reichweite r) =>
+      dc.DeviceCalendar.instance.deleteRecurring(drueben, _span(r));
+
+  /// Aendert die Serie, nicht nur diese Wiederholung.
+  ///
+  /// Die Uhrzeit geht mit ([start] verschiebt den ganzen Bereich um
+  /// dieselbe Spanne). Ein Verschieben auf einen Wochentag, den die Regel
+  /// nicht hergibt, weist das Plugin zurueck - dann bleibt nur "nur dieser
+  /// Termin", und der Aufrufer sagt das.
+  static Future<void> _serieAendern(
+          String drueben, CalendarEvent event, Reichweite r) =>
+      dc.DeviceCalendar.instance.updateRecurring(
+        drueben,
+        _span(r),
+        title: event.title.trim().isEmpty ? 'Termin' : event.title.trim(),
+        start: event.startTime,
+        duration: event.isAllDay
+            ? null
+            : event.endTime.difference(event.startTime),
+        description: event.description.isEmpty
+            ? const dc.Patch<String>.clear()
+            : dc.Patch<String>.set(event.description),
+        location: event.address == null
+            ? const dc.Patch<String>.clear()
+            : dc.Patch<String>.set(event.address!),
+      );
 
   static Future<List<Drueben>> _vonDrueben(
           String kalender, DateTime von, DateTime bis) async =>

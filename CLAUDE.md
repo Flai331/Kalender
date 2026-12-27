@@ -734,6 +734,45 @@ darum, was `GeraeteSchreiber.istEigen` kennt.
 * Nur `source == 'app'`: ein importierter Termin steht in seinem Kalender
   schon.
 
+## Wie weit eine Änderung reicht (`models/reichweite.dart`)
+
+Ein Termin aus einer Wiederholung ist kein Termin, sondern einer von
+vielen. Wer ihn löscht oder ändert, meint mal **nur diesen einen** (der
+Zahnarzt fällt diese Woche aus), mal **alles ab hier** (ab Januar eine
+Stunde später), mal **die ganze Serie** (das Training gibt es nicht
+mehr). Raten kann die App das nicht — also fragt sie, mit derselben Frage
+fürs Löschen und fürs Ändern (`week/serien_frage.dart`).
+
+- `Reichweite.nurDieser` → `deleteEvent` / `updateEvent` auf die
+  Wiederholung; das Plugin löst sie dafür aus der Serie heraus
+- `dieserUndFolgende` → `deleteRecurring`/`updateRecurring` mit
+  `EventSpan.thisAndFollowing`; die Serie wird an dieser Stelle geteilt
+- `ganzeSerie` → dieselben mit `EventSpan.allEvents`
+- Steht in der Kennung kein `@`, ist es gar keine Serie: dann wird einzeln
+  gelöscht, **egal was gefragt war** — sonst wäre die Antwort auf eine
+  Frage gemerkt, die niemand gestellt hat
+- **Ein anderer Wochentag geht nur einzeln.** `updateRecurring` weist einen
+  `start` zurück, den die Wiederholungsregel nicht hergibt (Dienstag bei
+  einer Montagsserie). Das Formular sagt das dann auch so
+
+## Löschen statt ausblenden
+
+Im Blatt zu einem Termin stand früher nur „Ausblenden" — das versteckt
+ihn hier und lässt ihn drüben stehen. Jetzt hängt es davon ab, wo der
+Termin herkommt:
+
+- **Handy-Kalender** (`dev_…`): der Knopf heißt **Löschen** und löscht
+  wirklich — auf allen Geräten, die diesen Kalender haben. Bei einer Serie
+  kommt vorher die Reichweiten-Frage, sonst eine schlichte Rückfrage
+- **Abonnement aus dem Netz** (ICS-Adresse): weiter **Ausblenden**, denn
+  dort darf die App nur lesen. Ein „Löschen", das nichts löscht, wäre
+  eine Lüge, die beim nächsten Abruf auffliegt
+- Nimmt der Kalender das Löschen nicht an (nur lesbar), steht
+  „Ausblenden" als Ausweg in der Meldung — verstecken geht immer
+- Einen **ganzen** Kalender versteckt man weiter in den Einstellungen
+
+Tests: `test/reichweite_test.dart` (11), `test/serien_frage_test.dart` (4).
+
 ## Die Kalender des Handys (`services/geraete_kalender_service.dart`)
 
 Was im Google-, Samsung- oder SIM-Kalender des Handys steht, liest die App
@@ -808,9 +847,8 @@ wo er ist.
   heraus, `istGeraeteTermin()` unterscheidet Handy-Kalender vom Abo aus dem
   Netz (in ein webcal schreibt niemand zurück)
 - **Eine Wiederholung erkennt man am `@`:** das Plugin hängt an die Kennung
-  der Serie den Zeitpunkt (`eventId@timestamp`). Geändert wird dann nur
-  dieser eine Termin — das Plugin löst ihn dafür aus der Serie heraus. Das
-  steht so im Formular, sonst wäre es eine böse Überraschung
+  der Serie den Zeitpunkt (`eventId@timestamp`). Was damit geschieht, sagt
+  die [Reichweite](#wie-weit-eine-änderung-reicht-modelsreichweitedart)
 - **Die Kennung einer Wiederholung ist unbeständig** (Plugin-Doku: „becomes
   invalid when the occurrence's start date changes"). Darum liest die Woche
   nach einer Änderung neu (`pufferVeralten()` + `_loadIcsEvents()`), und

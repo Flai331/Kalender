@@ -176,9 +176,10 @@ void main() {
       expect(find.text('Zeitraum'), findsOneWidget);
     });
 
-    testWidgets('sagt bei einer Serie, dass nur dieser eine gilt', (t) async {
+    testWidgets('sagt bei einer Serie, dass vorher gefragt wird', (t) async {
       await zeige(t, geraeteTermin(id: 'dev_42@1700000000'));
-      expect(find.textContaining('nur dieser eine Termin'), findsOneWidget);
+      expect(find.textContaining('beim Speichern wird gefragt'),
+          findsOneWidget);
     });
 
     testWidgets('Speichern schreibt in den Kalender, nicht in die App',
