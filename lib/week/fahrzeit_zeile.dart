@@ -50,7 +50,7 @@ class FahrzeitZeile extends StatelessWidget {
 
   /// Steht die Fahrzeit nur noch nicht fest?
   ///
-  /// Von selbst rechnet die App erst [Fahrtplaner.vorausschau] vor dem
+  /// Von selbst rechnet die App erst [Fahrtplaner.sichtFuer] vor dem
   /// Termin - sonst stuende dort eine Verkehrslage von vorgestern. Ohne
   /// diesen Hinweis sah ein Termin, der erst uebermorgen ist, genauso aus
   /// wie einer, zu dem es nichts zu fahren gibt.
@@ -61,7 +61,7 @@ class FahrzeitZeile extends StatelessWidget {
     // Wer ausdruecklich "Keine" gesagt hat, bekommt kein Versprechen.
     final eigen = TravelService.ownTimesOf(e);
     if (eigen.before == 0 && eigen.after == 0) return null;
-    final ab = e.startTime.subtract(Fahrtplaner.vorausschau);
+    final ab = e.startTime.subtract(Fahrtplaner.sichtFuer(e.id));
     return ab.isAfter(jetzt) ? ab : null;
   }
 

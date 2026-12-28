@@ -73,6 +73,9 @@ class Fahrtplaner {
   static const String prefPufferSerie = 'fahrzeit_puffer_serie';
   static const String prefPufferKalender = 'fahrzeit_puffer_kalender';
 
+  /// Wie weit voraus gerechnet wird, je Mittel (Name -> Stunden).
+  static const String prefSicht = 'fahrzeit_sicht';
+
   /// Wie weit voraus gerechnet wird.
   ///
   /// Kuerzer als der Horizont des Weckers (7 Tage): eine Fahrzeit fuer
@@ -80,6 +83,16 @@ class Fahrtplaner {
   /// recht nicht. Der Wecker fuer uebermorgen steht darum weiter mit der
   /// eingestellten Minutenzahl und wird genauer, sobald der Tag naeher ist.
   static const Duration vorausschau = Duration(hours: 24);
+
+  /// Wie frueh ohne eigene Einstellung gerechnet wird.
+  ///
+  /// Mit dem Auto faehrt man von zu Hause los, und die Zahl von gestern
+  /// Abend stimmt am naechsten Morgen noch. Rad und Fuss haengen dagegen
+  /// am Standort: wer sich erst mit dem Auto in die Naehe fahren laesst,
+  /// stuende sonst viel zu frueh mit dem Rad vor der Tuer. Darum rechnet
+  /// die App dafuer erst kurz vorher - dann stimmt der Startpunkt.
+  static int sichtVorgabe(Fortbewegung m) =>
+      m == Fortbewegung.auto ? vorausschau.inHours : 3;
 
   /// Wie viele Routen hoechstens in einem Durchgang.
   static const int hoechstens = 8;
@@ -91,6 +104,7 @@ class Fahrtplaner {
   static Map<String, Ziel> _orte = {};
   static Fortbewegung _mittel = Fortbewegung.auto;
   static Map<String, Fortbewegung> _mittelJe = {};
+  static Map<String, int> _sicht = {};
   static bool _geladen = false;
 
   /// Zaehlt bei jeder Aenderung hoch — die Wochenansicht zeichnet dann neu.
@@ -119,6 +133,7 @@ class Fahrtplaner {
     _orte = _orteAus(prefs.getString(prefOrte));
     _mittel = Fortbewegung.aus(prefs.getString(prefMittel));
     _mittelJe = _mittelAus(prefs.getString(prefMittelJe));
+    _sicht = _zahlenAus(prefs.getString(prefSicht));
     _puffer = prefs.getInt(prefPuffer) ?? pufferVorgabe;
     _pufferTermin = _zahlenAus(prefs.getString(prefPufferTermin));
     _pufferSerie = _zahlenAus(prefs.getString(prefPufferSerie));
@@ -133,6 +148,7 @@ class Fahrtplaner {
     Map<String, Ziel>? orte,
     Fortbewegung mittel = Fortbewegung.auto,
     Map<String, Fortbewegung>? mittelJe,
+    Map<String, int>? sicht,
     int puffer = pufferVorgabe,
     Map<String, int>? pufferTermin,
     Map<String, int>? pufferSerie,
@@ -142,6 +158,7 @@ class Fahrtplaner {
     _orte = orte ?? {};
     _mittel = mittel;
     _mittelJe = mittelJe ?? {};
+    _sicht = sicht ?? {};
     _puffer = puffer;
     _pufferTermin = pufferTermin ?? {};
     _pufferSerie = pufferSerie ?? {};
@@ -187,6 +204,39 @@ class Fahrtplaner {
     }
     _zeiten.remove(id);
     await _sichern();
+  }
+
+  /// Wie viele Stunden im Voraus mit diesem Mittel gerechnet wird.
+  static int sichtStunden(Fortbewegung m) =>
+      _sicht[m.name] ?? sichtVorgabe(m);
+
+  /// Setzt sie. Die Vorgabe wieder einzustellen, loescht den Eintrag:
+  /// sonst bliebe eine Zahl stehen, die zufaellig mal die Vorgabe war.
+  static Future<void> setSicht(Fortbewegung m, int stunden) async {
+    if (sichtStunden(m) == stunden) return;
+    if (stunden == sichtVorgabe(m)) {
+      _sicht.remove(m.name);
+    } else {
+      _sicht[m.name] = stunden;
+    }
+    await _sichern();
+  }
+
+  /// Wie weit voraus fuer dieses Mittel gerechnet wird.
+  static Duration vorausschauFuer(Fortbewegung m) =>
+      Duration(hours: sichtStunden(m));
+
+  /// Wie weit voraus fuer diesen Termin gerechnet wird.
+  ///
+  /// Wer vier Stunden faehrt, muss das frueher als drei Stunden vorher
+  /// wissen - sonst kaeme die Zahl erst, wenn man laengst unterwegs sein
+  /// muesste. Darum zieht eine bekannte lange Fahrzeit die Grenze vor.
+  static Duration sichtFuer(String id) {
+    final eigen = vorausschauFuer(mittelFuer(id));
+    final bekannt = minutenFuer(id);
+    if (bekannt == null) return eigen;
+    final noetig = Duration(minutes: bekannt + 60);
+    return noetig > eigen ? noetig : eigen;
   }
 
   // ── Puffer ──────────────────────────────────────
@@ -405,6 +455,7 @@ class Fahrtplaner {
     await prefs.setString(prefMittel, _mittel.name);
     await prefs.setString(prefMittelJe,
         jsonEncode(_mittelJe.map((k, v) => MapEntry(k, v.name))));
+    await prefs.setString(prefSicht, jsonEncode(_sicht));
     await prefs.setInt(prefPuffer, _puffer);
     await prefs.setString(prefPufferTermin, jsonEncode(_pufferTermin));
     await prefs.setString(prefPufferSerie, jsonEncode(_pufferSerie));
@@ -462,12 +513,13 @@ class Fahrtplaner {
     required DateTime now,
     Duration? sicht,
   }) {
-    final grenze = now.add(sicht ?? vorausschau);
     final out = <Fahrtziel>[];
 
     void nimm(String id, String? adresse, DateTime start) {
       final ziel = adresse?.trim() ?? '';
       if (ziel.isEmpty) return;
+      // Wie weit vorausgeschaut wird, haengt am Mittel - darum je Fahrt.
+      final grenze = now.add(sicht ?? sichtFuer(id));
       if (!start.isAfter(now) || start.isAfter(grenze)) return;
       out.add((id: id, adresse: ziel, start: start));
     }

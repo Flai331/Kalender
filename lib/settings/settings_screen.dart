@@ -76,6 +76,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _fahrzeitAn = true;
   NaviArt _naviArt = NaviArt.google;
   Fortbewegung _mittel = Fortbewegung.auto;
+
+  /// Wie viele Stunden im Voraus je Mittel gerechnet wird.
+  Map<Fortbewegung, int> _sicht = {};
   int _puffer = Fahrtplaner.pufferVorgabe;
   bool _hatSchluessel = false;
 
@@ -489,6 +492,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _naviArt = naviArt;
       _mittel = Fahrtplaner.mittel;
       _puffer = Fahrtplaner.puffer;
+      _sicht = {
+        for (final m in Fortbewegung.values) m: Fahrtplaner.sichtStunden(m)
+      };
     });
   }
 
@@ -2043,6 +2049,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const Text('Wie früh gerechnet wird',
+                        style: TextStyle(
+                            color: AppColors.textPrimary, fontSize: 14)),
+                    const SizedBox(height: 4),
+                    const Text(
+                        'Mit dem Auto fährt man von zu Hause los — da stimmt '
+                        'die Zahl von gestern Abend noch. Rad und Fuß '
+                        'hängen am Standort: wer sich erst mit dem Auto in '
+                        'die Nähe fahren lässt, stünde sonst viel zu früh '
+                        'mit dem Rad vor der Tür. Dauert eine Fahrt länger '
+                        'als das Eingestellte, rechnet die App trotzdem '
+                        'früh genug für den Wecker.',
+                        style: TextStyle(
+                            color: AppColors.textSecondary, fontSize: 12)),
+                    for (final m in Fortbewegung.values)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(m.label,
+                                style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 13)),
+                          ),
+                          DropdownButton<int>(
+                            value: _sicht[m] ?? Fahrtplaner.sichtStunden(m),
+                            dropdownColor: AppColors.card,
+                            underline: const SizedBox.shrink(),
+                            items: [
+                              for (final std in const [1, 2, 3, 6, 12, 24, 48])
+                                DropdownMenuItem(
+                                  value: std,
+                                  child: Text('$std Std vorher',
+                                      style: const TextStyle(
+                                          color: AppColors.textPrimary,
+                                          fontSize: 13)),
+                                ),
+                            ],
+                            onChanged: (wert) async {
+                              if (wert == null) return;
+                              setState(() => _sicht[m] = wert);
+                              await Fahrtplaner.setSicht(m, wert);
+                              unawaited(
+                                  DepartureReminderService.scheduleAll());
+                              if (!mounted) return;
+                              _gespeichert();
+                            },
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 12),
                     const Text('Puffer auf jede gerechnete Fahrt',
                         style: TextStyle(
                             color: AppColors.textPrimary, fontSize: 14)),

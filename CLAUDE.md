@@ -2096,9 +2096,9 @@ Auskunft.
 
 ## Warum manchmal nichts gerechnet wird
 
-Von selbst rechnet die App nur `Fahrtplaner.vorausschau` = **24 Stunden**
-voraus: die Verkehrslage von heute sagt über übermorgen nichts, und der
-freie Dienst soll nicht für jede Woche im Voraus befragt werden. Im Blatt
+Von selbst rechnet die App nur ein Stück voraus (`Fahrtplaner.sichtFuer`):
+die Verkehrslage von heute sagt über übermorgen nichts, und der freie
+Dienst soll nicht für jede Woche im Voraus befragt werden. Im Blatt
 stand dafür früher „Keine An-/Abfahrt" — genau wie bei einem Termin, zu
 dem es nichts zu fahren gibt.
 
@@ -2107,8 +2107,22 @@ Jetzt sagt `FahrzeitZeile.abWann`, ab wann gerechnet wird
 Ort, bei `infoOnly`/ganztägig, wenn schon etwas gemerkt ist, oder wenn am
 Termin ausdrücklich „Keine" steht.
 
+**Wie weit, hängt am Mittel** (einstellbar je Mittel, `prefSicht`):
+
+- **Auto: 24 Stunden.** Man fährt von zu Hause los, die Zahl von gestern
+  Abend stimmt am Morgen noch
+- **Rad und zu Fuß: 3 Stunden.** Die hängen am Standort. Wer sich erst mit
+  dem Auto in die Nähe fahren lässt, stünde sonst viel zu früh mit dem
+  Rad vor der Tür — gerechnet wurde ja von zu Hause aus
+- **Eine lange Fahrt zieht die Grenze vor.** Dauert die gemerkte Fahrt
+  länger als die Vorausschau, wird sie trotzdem früh genug gerechnet
+  (bekannte Minuten + eine Stunde Luft) — sonst käme die Zahl für eine
+  vierstündige Radtour erst, wenn man längst unterwegs sein müsste
+
 Wer nicht warten will: „Neu rechnen" im An-/Abfahrt-Dialog rechnet auch
 weiter voraus (`Fahrtplaner.aufVerlangen`, 365 Tage).
+
+Tests: `test/vorausschau_test.dart` (10).
 
 ## Gerechnete Fahrzeiten auffrischen
 
