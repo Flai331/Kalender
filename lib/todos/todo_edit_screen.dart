@@ -7,6 +7,7 @@ import '../services/category_service.dart';
 import '../widgets/category_picker.dart';
 import '../widgets/mittel_wahl.dart';
 import '../widgets/puffer_wahl.dart';
+import '../widgets/stopp_liste.dart';
 import '../models/todo.dart';
 import '../models/calendar_event.dart';
 import '../services/departure_reminder_service.dart';
@@ -282,6 +283,24 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
     );
   }
 
+  /// Die Zwischenstopps auf dem Weg zu diesem To-do.
+  Widget _stoppZeile() {
+    final id = widget.todo?.id;
+    if (id == null || _addressCtrl.text.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, left: 24),
+      child: StoppListe(
+        id: id,
+        onAenderung: () {
+          setState(() {});
+          unawaited(DepartureReminderService.scheduleAll());
+        },
+      ),
+    );
+  }
+
   /// Der Puffer fuer dieses eine To-do.
   Widget _pufferZeile() {
     final id = widget.todo?.id;
@@ -406,6 +425,7 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
           ),
           _mittelZeile(),
           _pufferZeile(),
+          _stoppZeile(),
           _gerechneteZeile(),
           const SizedBox(height: 8),
           _TravelTimePicker(

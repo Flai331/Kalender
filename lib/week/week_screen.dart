@@ -46,6 +46,9 @@ import 'terminbindung.dart';
 import 'planungsvorrat.dart';
 import 'randzug.dart';
 import 'zoomanker.dart';
+import '../models/stopp.dart';
+import '../services/stopp_service.dart';
+import 'fahrt_blatt.dart';
 
 const _uuid = Uuid();
 
@@ -1003,6 +1006,7 @@ class WeekScreenState extends State<WeekScreen>
             if ((event.address ?? '').trim().isNotEmpty)
               TextButton(
                 onPressed: () => Navigator.pop(ctx, 'navi'),
+                onLongPress: () => Navigator.pop(ctx, 'navi-blatt'),
                 child: const Text('Navigieren',
                     style: TextStyle(color: AppColors.accent)),
               ),
@@ -1049,8 +1053,8 @@ class WeekScreenState extends State<WeekScreen>
         await _druebenLoeschen(event);
         return;
       }
-      if (action == 'navi') {
-        await _navi(event);
+      if (action == 'navi' || action == 'navi-blatt') {
+        await _navi(event, blatt: action == 'navi-blatt');
         return;
       }
       // An-/Abfahrt ohne Übernahme: der Termin bleibt am Abonnement.
@@ -1158,11 +1162,27 @@ class WeekScreenState extends State<WeekScreen>
   ///
   /// Der gerechnete Punkt geht vor der Adresse: mit ihm hat die App die
   /// Fahrzeit gerechnet, und so faehrt man auch dorthin.
-  Future<void> _navi(CalendarEvent event) async {
+  /// Macht die Navigation zum Ziel eines Termins auf.
+  ///
+  /// Hat der Termin Zwischenstopps - oder haelt man den Knopf gedrueckt -,
+  /// kommt vorher das Fahrt-Blatt: dort steht, was unterwegs angefahren
+  /// wird, und dort laesst sich fuer diese eine Fahrt etwas dazunehmen
+  /// oder abwaehlen.
+  Future<void> _navi(CalendarEvent event, {bool blatt = false}) async {
+    var stopps = const <Stopp>[];
+    final amTermin = StoppService.fuer(event.id);
+    if (blatt || amTermin.isNotEmpty) {
+      final wahl = await fahrtBlatt(context,
+          ziel: event.title, amTermin: amTermin);
+      if (wahl == null || !mounted) return;
+      stopps = wahl.stopps;
+    }
     final ging = await Navi.starten(
       adresse: event.address,
       punkt: Navi.punkt(event.id, event.address),
       name: event.title,
+      zwischen: halteAus(stopps),
+      mittel: Fahrtplaner.mittelFuer(event.id),
     );
     if (!mounted || ging) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -1263,10 +1283,20 @@ class WeekScreenState extends State<WeekScreen>
             scheduledStartHour: null, scheduledStartMinute: null);
         await LocalService.saveTodo(updated);
       case 'navi':
+        // Auch beim To-do: Stopps zuerst, dann die Karte.
+        var stopps = const <Stopp>[];
+        if (StoppService.fuer(todo.id).isNotEmpty) {
+          final wahl = await fahrtBlatt(context,
+              ziel: todo.title, amTermin: StoppService.fuer(todo.id));
+          if (wahl == null || !mounted) return;
+          stopps = wahl.stopps;
+        }
         final ging = await Navi.starten(
           adresse: todo.address,
           punkt: Navi.punkt(todo.id, todo.address),
           name: todo.title,
+          zwischen: halteAus(stopps),
+          mittel: Fahrtplaner.mittelFuer(todo.id),
         );
         if (mounted && !ging) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

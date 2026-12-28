@@ -217,6 +217,9 @@ class TravelService {
     final eingestelltZurueck = _firstOrNull([own.after, inherited.after]);
     // Mit Puffer: die Route kennt den Weg, nicht das Jacke-Anziehen.
     final gerechnet = gerechneteMinuten(event);
+    // Der Rueckweg kann ein anderer sein: wer auf dem Hinweg jemanden
+    // abholt, faehrt zurueck vielleicht geradewegs nach Hause.
+    final gerechnetZurueck = gerechneteMinutenZurueck(event);
     return event.copyWith(
       // Die gerechnete Fahrzeit steht ueber der eingestellten Zahl — sie ist
       // die einzige, die den wirklichen Weg kennt. Ein ausdrueckliches
@@ -230,7 +233,7 @@ class TravelService {
       // hin und wieder zurueck) und ist allemal naeher dran als gar nichts.
       // Wer danach woanders hin muss, stellt die Abfahrt von Hand ein; eine
       // eingestellte Zahl bleibt auch hier stehen, sobald sie 0 ist.
-      travelMinutesAfter: _seite(eingestelltZurueck, gerechnet),
+      travelMinutesAfter: _seite(eingestelltZurueck, gerechnetZurueck),
     );
   }
 
@@ -247,6 +250,11 @@ class TravelService {
   /// Die gerechnete Fahrzeit zu diesem Termin, mit seinem Puffer.
   static int? gerechneteMinuten(CalendarEvent event) =>
       Fahrtplaner.minutenFuer(event.id,
+          serie: seriesKeyOf(event), kalender: calendarIdOf(event));
+
+  /// Die gerechnete Fahrzeit zurueck, mit Puffer und Aufenthalten.
+  static int? gerechneteMinutenZurueck(CalendarEvent event) =>
+      Fahrtplaner.minutenZurueckFuer(event.id,
           serie: seriesKeyOf(event), kalender: calendarIdOf(event));
 
   static List<CalendarEvent> resolveAll(Iterable<CalendarEvent> events) =>
@@ -269,9 +277,10 @@ class TravelService {
   /// Datenbank steht nur, was der Mensch eingestellt hat.
   static Todo resolveTodo(Todo todo) {
     final gerechnet = Fahrtplaner.minutenFuer(todo.id);
+    final zurueck = Fahrtplaner.minutenZurueckFuer(todo.id);
     return todo.copyWith(
       travelMinutesBefore: _seite(todo.travelBeforeOverride, gerechnet),
-      travelMinutesAfter: _seite(todo.travelAfterOverride, gerechnet),
+      travelMinutesAfter: _seite(todo.travelAfterOverride, zurueck),
     );
   }
 

@@ -1959,6 +1959,43 @@ Tests: `test/kartenlink_test.dart`, `test/zielsuche_test.dart`,
 Gruppen *Die gerechnete Fahrzeit in der Kette* in `travel_times_test.dart`
 und *Die gerechnete Fahrzeit* in `abfahrt_test.dart`.
 
+## Zwischenstopps (`models/stopp.dart`, `services/stopp_service.dart`)
+
+Unterwegs jemanden abholen, tanken, einkaufen. Ein Stopp kostet zweierlei:
+den **Umweg** (den rechnet die Route) und die **Zeit, die man dort steht**
+(`minuten` — die kennt keine Karte, die muss man sagen).
+
+- **Je Stopp ein Weg** (`StoppWeg.hin | zurueck | beide`): der Einkauf
+  danach ist etwas anderes als die Mitfahrerin davor. `Stopp.aufWeg` gibt
+  die Stopps eines Weges in Fahrreihenfolge — auf dem Rückweg
+  **andersherum**: wer erst tankt und dann jemanden abholt, setzt ihn
+  zurück zuerst wieder ab
+- **Der Ort kommt aus einem gespeicherten Ort oder als freie Adresse.** Aus
+  einem Ort stehen die Koordinaten schon drin (`lat`/`lon`), dann ist
+  nichts nachzuschlagen
+- **Gespeichert wird in den Einstellungen**, unter der Kennung des Termins
+  — aus demselben Grund wie bei den Zeiten importierter Termine: ein
+  Abo-Termin wird bei jedem Abruf neu gelesen
+- **Hin und zurück können verschiedene Zahlen sein.** `Gemerkt.zurueck`
+  hält den Rückweg, wenn er ein anderer ist; `andererRueckweg` entscheidet,
+  ob dafür überhaupt eine zweite Anfrage nötig ist (liegt jeder Stopp auf
+  beiden Wegen, ist es dieselbe Strecke andersherum)
+- **Der Aufenthalt steckt nicht in der gemerkten Zahl**, sondern kommt erst
+  bei `minutenFuer`/`minutenZurueckFuer` dazu — wie der Puffer. Zwanzig
+  Minuten mehr Aufenthalt brauchen also keine neue Route.
+  `Gemerkt.stopps` hält dafür nur Kennung, Adresse und Weg fest
+  (`stoppStand`): davon ändert sich der Weg, von den Minuten nicht
+- **Navigieren mit Stopps geht nur über den Maps-Link.**
+  `google.navigation:` kennt nur ein Ziel; mit Stopps öffnet `Navi.netz`
+  die Route in Google Maps (höchstens neun Wegpunkte), und man tippt dort
+  einmal auf „Start". Das steht auch im Fahrt-Blatt, sonst wundert man sich
+- **Das Fahrt-Blatt** (`week/fahrt_blatt.dart`) kommt vor dem Losfahren,
+  wenn der Termin Stopps hat — oder wenn man „Navigieren" lange drückt.
+  Dort lässt sich für **diese eine Fahrt** etwas abwählen oder dazunehmen,
+  ohne dass der Termin davon etwas merkt
+
+Tests: `test/stopp_test.dart` (17).
+
 ## Puffer: was auf jede gerechnete Fahrt kommt
 
 Eine Route rechnet von Tür zu Tür, als stünde man schon im Auto. In

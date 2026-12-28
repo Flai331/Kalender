@@ -7,10 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/calendar_event.dart';
 import '../models/fortbewegung.dart';
 import '../models/place.dart' show distanceKm;
+import '../models/stopp.dart';
 import '../models/todo.dart';
 import 'fahrt_service.dart';
 import 'feedback_service.dart';
 import 'geo_service.dart';
+import 'stopp_service.dart';
 import 'zielsuche.dart';
 
 /// Eine Fahrt, die bevorsteht: wohin, und wann es dort losgeht.
@@ -29,6 +31,15 @@ typedef Gemerkt = ({
   GeoPoint von,
   GeoPoint nach,
   String adresse,
+
+  /// Der Rueckweg, wenn er ein anderer ist als der Hinweg - also wenn die
+  /// Zwischenstopps sich unterscheiden. Null heisst: derselbe Weg.
+  int? zurueck,
+
+  /// Woran zu erkennen ist, dass die Stopps sich geaendert haben.
+  /// Sonst bliebe eine Zahl kleben, die einen Umweg kennt, den es nicht
+  /// mehr gibt (siehe [Fahrtplaner.stoppStand]).
+  String stopps,
 });
 
 /// Entscheidet, welche Fahrzeiten wirklich gerechnet werden — und merkt sie.
@@ -87,9 +98,8 @@ class Fahrtplaner {
 
   /// Nur fuer Tests: statt wirklich eine Route zu rechnen.
   @visibleForTesting
-  static Future<Fahrzeit> Function(
-      GeoPoint von, GeoPoint nach, DateTime? ab, Fortbewegung mittel)?
-      rechnenWeg;
+  static Future<Fahrzeit> Function(GeoPoint von, GeoPoint nach, DateTime? ab,
+      Fortbewegung mittel, List<GeoPoint> zwischen)? rechnenWeg;
 
   /// Nur fuer Tests: statt wirklich den Standort zu holen.
   @visibleForTesting
@@ -256,9 +266,24 @@ class Fahrtplaner {
   /// der wirklich geplant wird. Null, wenn nichts gerechnet wurde.
   static int? minutenFuer(String id, {String? serie, String? kalender}) {
     final g = _zeiten[id];
-    return g == null
-        ? null
-        : g.minuten + pufferFuer(id, serie: serie, kalender: kalender);
+    if (g == null) return null;
+    return g.minuten +
+        pufferFuer(id, serie: serie, kalender: kalender) +
+        Stopp.aufenthalt(StoppService.fuer(id), hin: true);
+  }
+
+  /// Dasselbe fuer den Rueckweg.
+  ///
+  /// Ohne Stopps ist es dieselbe Strecke andersherum und damit dieselbe
+  /// Zahl. Mit Stopps kann es eine andere sein: wer auf dem Hinweg jemanden
+  /// abholt, faehrt zurueck vielleicht geradewegs nach Hause.
+  static int? minutenZurueckFuer(String id,
+      {String? serie, String? kalender}) {
+    final g = _zeiten[id];
+    if (g == null) return null;
+    return (g.zurueck ?? g.minuten) +
+        pufferFuer(id, serie: serie, kalender: kalender) +
+        Stopp.aufenthalt(StoppService.fuer(id), hin: false);
   }
 
   /// Vergisst, was zu einer Kennung gemerkt ist - fuer "neu rechnen" an
@@ -401,6 +426,16 @@ class Fahrtplaner {
         Fahrtquelle.gerechnet => const Duration(minutes: 15),
       };
 
+  /// Woran zu erkennen ist, dass sich an den Stopps etwas geaendert hat.
+  ///
+  /// Die Minuten des Aufenthalts stehen mit Absicht **nicht** drin: die
+  /// kommen erst beim Herausgeben dazu, dafuer muss keine Route neu
+  /// gerechnet werden. Der Weg aendert sich nur durch Orte und Richtungen.
+  @visibleForTesting
+  static String stoppStand(String id) => StoppService.fuer(id)
+      .map((s) => '${s.id}:${s.adresse}:${s.weg.name}')
+      .join('|');
+
   /// Taugt das Gemerkte noch?
   @visibleForTesting
   static bool giltNoch(
@@ -411,6 +446,8 @@ class Fahrtplaner {
   }) {
     if (alt == null) return false;
     if (alt.adresse != fahrt.adresse) return false;
+    // Ein Stopp dazu oder weg heisst ein anderer Weg.
+    if (alt.stopps != stoppStand(fahrt.id)) return false;
     if (now.difference(alt.stand) > haltbarkeit(alt.quelle)) return false;
     final weg = distanceKm(standort.latitude, standort.longitude,
         alt.von.latitude, alt.von.longitude);
@@ -486,6 +523,8 @@ class Fahrtplaner {
     try {
       if (!await istAn()) return null;
       if (!_geladen) await load();
+      // Ohne die Stopps waere der Weg ein anderer, als er wirklich ist.
+      if (!StoppService.istGeladen) await StoppService.load();
 
       final fahrten =
           kandidaten(events: events, todos: todos, now: now, sicht: sicht);
@@ -515,8 +554,25 @@ class Fahrtplaner {
       for (final fahrt in zuTun) {
         final ziel = await _ziel(fahrt.adresse);
         if (ziel == null) continue;
+        final mittel = mittelFuer(fahrt.id);
+        final stopps = StoppService.fuer(fahrt.id);
+        final hin = await _punkte(Stopp.aufWeg(stopps, hin: true));
         final fahrzeit = await (rechnenWeg ?? _rechnen)(
-            standort, ziel.punkt, fahrt.start, mittelFuer(fahrt.id));
+            standort, ziel.punkt, fahrt.start, mittel, hin);
+        gerechnet++;
+
+        // Der Rueckweg nur, wenn er ein anderer ist - sonst waere es eine
+        // zweite Anfrage fuer dieselbe Zahl.
+        int? zurueck;
+        if (andererRueckweg(stopps)) {
+          final zurueckPunkte = await _punkte(
+              Stopp.aufWeg(stopps, hin: false));
+          final rueck = await (rechnenWeg ?? _rechnen)(
+              ziel.punkt, standort, null, mittel, zurueckPunkte);
+          zurueck = rueck.minuten;
+          gerechnet++;
+        }
+
         _zeiten[fahrt.id] = (
           minuten: fahrzeit.minuten,
           quelle: fahrzeit.quelle,
@@ -524,8 +580,9 @@ class Fahrtplaner {
           von: standort,
           nach: ziel.punkt,
           adresse: fahrt.adresse,
+          zurueck: zurueck,
+          stopps: stoppStand(fahrt.id),
         );
-        gerechnet++;
       }
 
       // Nur beim Durchgang ueber alles: wer fuer einen einzelnen Termin
@@ -540,10 +597,41 @@ class Fahrtplaner {
     }
   }
 
-  static Future<Fahrzeit> _rechnen(
-          GeoPoint von, GeoPoint nach, DateTime? ab, Fortbewegung mittel) =>
+  static Future<Fahrzeit> _rechnen(GeoPoint von, GeoPoint nach, DateTime? ab,
+          Fortbewegung mittel, List<GeoPoint> zwischen) =>
       FahrtService.rechnen(
-          von: von, nach: nach, abfahrt: ab, mittel: mittel);
+          von: von,
+          nach: nach,
+          abfahrt: ab,
+          mittel: mittel,
+          zwischen: zwischen);
+
+  /// Ist der Rueckweg ein anderer als der Hinweg?
+  ///
+  /// Nur dann lohnt die zweite Anfrage. Gleich ist er, wenn jeder Stopp
+  /// auf beiden Wegen liegt - dann ist es dieselbe Strecke andersherum.
+  @visibleForTesting
+  static bool andererRueckweg(List<Stopp> stopps) =>
+      stopps.any((s) => s.weg != StoppWeg.beide);
+
+  /// Die Punkte zu den Stopps - aus dem Ort, sonst nachgeschlagen.
+  ///
+  /// Ein Stopp, zu dem sich nichts finden laesst, faellt weg: lieber die
+  /// Strecke ohne ihn als gar keine Zahl.
+  static Future<List<GeoPoint>> _punkte(List<Stopp> stopps) async {
+    final out = <GeoPoint>[];
+    for (final s in stopps) {
+      final da = s.punkt;
+      if (da != null) {
+        out.add(da);
+        continue;
+      }
+      if (s.adresse.trim().isEmpty) continue;
+      final ziel = await _ziel(s.adresse);
+      if (ziel != null) out.add(ziel.punkt);
+    }
+    return out;
+  }
 
   /// Adresse zu Koordinaten — einmal, dann gemerkt.
   ///
@@ -574,6 +662,8 @@ class Fahrtplaner {
 
   static Map<String, dynamic> _gemerktNachJson(Gemerkt g) => {
         'minuten': g.minuten,
+        if (g.zurueck != null) 'zurueck': g.zurueck,
+        if (g.stopps.isNotEmpty) 'stopps': g.stopps,
         'quelle': g.quelle.name,
         'stand': g.stand.toIso8601String(),
         'vonLat': g.von.latitude,
@@ -601,6 +691,8 @@ class Fahrtplaner {
         von: von,
         nach: nach,
         adresse: '${karte['adresse'] ?? ''}',
+        zurueck: (karte['zurueck'] as num?)?.toInt(),
+        stopps: '${karte['stopps'] ?? ''}',
       );
     });
     return out;

@@ -38,6 +38,8 @@ void main() {
         von: von,
         nach: dort,
         adresse: adresse,
+        zurueck: null,
+        stopps: '',
       );
 
   Fahrtziel fahrt({
@@ -283,7 +285,7 @@ void main() {
         gesucht.add(adresse);
         return (punkt: dort, name: null);
       };
-      Fahrtplaner.rechnenWeg = (von, nach, ab, mittel) async => (
+      Fahrtplaner.rechnenWeg = (von, nach, ab, mittel, zwischen) async => (
             minuten: 23,
             quelle: Fahrtquelle.google,
             km: 7.1,
@@ -386,7 +388,7 @@ void main() {
 
     test('ein Fehler unterwegs darf den Wecker nicht aufhalten', () async {
       Fahrtplaner.rechnenWeg =
-          (von, nach, ab, mittel) async => throw StateError('x');
+          (von, nach, ab, mittel, zwischen) async => throw StateError('x');
       final n = await Fahrtplaner.aktualisieren(
           events: [termin()], todos: [], now: jetzt);
       expect(n, isNull);
@@ -414,7 +416,7 @@ void main() {
     test('übersteht das Beenden der App', () async {
       Fahrtplaner.standortWeg = () async => hier;
       Fahrtplaner.zielWeg = (a) async => (punkt: dort, name: 'Rathaus');
-      Fahrtplaner.rechnenWeg = (von, nach, ab, mittel) async =>
+      Fahrtplaner.rechnenWeg = (von, nach, ab, mittel, zwischen) async =>
           (minuten: 23, quelle: Fahrtquelle.osm, km: 7.1, stand: jetzt);
       await Fahrtplaner.aktualisieren(
           events: [termin()], todos: [], now: jetzt);

@@ -18,6 +18,8 @@ void main() {
         von: const GeoPoint(52.0, 8.0),
         nach: nach,
         adresse: adresse,
+        zurueck: null,
+        stopps: '',
       );
 
   setUp(() async {

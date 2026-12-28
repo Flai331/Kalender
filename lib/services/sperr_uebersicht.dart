@@ -10,6 +10,7 @@ import 'local_service.dart';
 import 'reminder_service.dart';
 import 'travel_service.dart';
 import 'widget_service.dart';
+import 'stopp_service.dart';
 
 /// Eine Zeile der Uebersicht: wann, was, und ob es ein To-do ist.
 ///
@@ -252,6 +253,7 @@ class SperrUebersicht {
       // Die Fahrzeiten stehen nicht am Datensatz, sie werden aufgeloest
       // (TravelService.resolve). Ohne das stuende hier nie eine.
       if (!TravelService.isLoaded) await TravelService.load();
+      if (!StoppService.istGeladen) await StoppService.load();
       final alleTodos = TravelService.resolveTodos(
           todos ?? await LocalService.getAllTodos());
       final alleTermine =

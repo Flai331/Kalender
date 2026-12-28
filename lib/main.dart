@@ -33,6 +33,7 @@ import 'notes/notes_screen.dart';
 import 'reminders/reminders_screen.dart';
 import 'settings/settings_screen.dart';
 import 'yearly/yearly_planner_screen.dart';
+import 'services/stopp_service.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -69,6 +70,7 @@ void main() async {
   // ohne await auskommt und in build aufgerufen werden kann. Die
   // gerechneten Fahrzeiten gehoeren mit dazu: resolve zieht sie dort heraus.
   await TravelService.load();
+  await StoppService.load();
   await TodoFreigabe.load();
   // Der letzte Stand der Abonnements von der Platte: ohne ihn steht die
   // Woche nach jedem Start leer da, bis sie geantwortet haben.

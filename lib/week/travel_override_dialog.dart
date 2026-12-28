@@ -7,6 +7,7 @@ import 'dart:async';
 import '../models/fortbewegung.dart';
 import '../services/departure_reminder_service.dart';
 import '../widgets/puffer_wahl.dart';
+import '../widgets/stopp_liste.dart';
 import '../services/fahrtplaner.dart';
 import '../services/travel_service.dart';
 import '../widgets/travel_time_picker.dart';
@@ -346,6 +347,14 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
             ),
             _mittelWahl(),
             _pufferWahl(),
+            const SizedBox(height: 14),
+            StoppListe(
+              id: widget.event.id,
+              onAenderung: () {
+                setState(() {});
+                unawaited(DepartureReminderService.scheduleAll());
+              },
+            ),
             _gerechnet(),
             const SizedBox(height: 12),
             const Text(

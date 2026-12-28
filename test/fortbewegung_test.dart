@@ -88,7 +88,7 @@ void main() {
     test('der Dienst bekommt das Mittel zu sehen', () async {
       FahrtService.schluesselFuerTest('geheim');
       Fortbewegung? gesehen;
-      FahrtService.googleWeg = (von, nach, ab, key, mittel) async {
+      FahrtService.googleWeg = (von, nach, ab, key, mittel, zwischen) async {
         gesehen = mittel;
         return (minuten: 9, quelle: Fahrtquelle.google, km: 2.0,
             stand: DateTime(2026));
@@ -107,6 +107,8 @@ void main() {
           von: hier,
           nach: dort,
           adresse: 'Hilter',
+          zurueck: null,
+          stopps: '',
         );
 
     test('die Vorgabe nimmt alles mit, was ihr folgt', () async {
@@ -172,6 +174,8 @@ void main() {
               von: hier,
               nach: dort,
               adresse: 'Eishalle Osnabrück',
+              zurueck: null,
+              stopps: '',
             )
           },
           mittelJe: {'e1': Fortbewegung.rad});

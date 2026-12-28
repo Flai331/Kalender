@@ -29,6 +29,8 @@ void main() {
         von: const GeoPoint(53.55, 9.99),
         nach: const GeoPoint(53.56, 10.01),
         adresse: 'Rathausmarkt 1',
+        zurueck: null,
+        stopps: '',
       );
 
   CalendarEvent eigener({int? before, int? after}) => CalendarEvent(

@@ -33,6 +33,8 @@ void main() {
         von: hier,
         nach: dort,
         adresse: adresse,
+        zurueck: null,
+        stopps: '',
       );
 
   setUp(() async {
@@ -40,7 +42,7 @@ void main() {
     Fahrtplaner.resetForTesting(zeiten: {}, orte: {});
     Fahrtplaner.standortWeg = () async => hier;
     Fahrtplaner.zielWeg = (adresse) async => (punkt: dort, name: adresse);
-    Fahrtplaner.rechnenWeg = (von, nach, ab, mittel) async =>
+    Fahrtplaner.rechnenWeg = (von, nach, ab, mittel, zwischen) async =>
         (minuten: 23, quelle: Fahrtquelle.osm, km: 12.0, stand: jetzt);
   });
 
@@ -54,7 +56,7 @@ void main() {
     Fahrtplaner.resetForTesting(zeiten: {'e1': alt('Hilter')}, orte: {});
     Fahrtplaner.standortWeg = () async => hier;
     Fahrtplaner.zielWeg = (adresse) async => (punkt: dort, name: adresse);
-    Fahrtplaner.rechnenWeg = (von, nach, ab, mittel) async =>
+    Fahrtplaner.rechnenWeg = (von, nach, ab, mittel, zwischen) async =>
         (minuten: 23, quelle: Fahrtquelle.osm, km: 12.0, stand: jetzt);
 
     final g = await Fahrtplaner.neuRechnen(event: termin('e1'), jetzt: jetzt);
@@ -68,7 +70,7 @@ void main() {
         zeiten: {'e1': alt('Hilter'), 'e2': alt('Osnabrück')}, orte: {});
     Fahrtplaner.standortWeg = () async => hier;
     Fahrtplaner.zielWeg = (adresse) async => (punkt: dort, name: adresse);
-    Fahrtplaner.rechnenWeg = (von, nach, ab, mittel) async =>
+    Fahrtplaner.rechnenWeg = (von, nach, ab, mittel, zwischen) async =>
         (minuten: 23, quelle: Fahrtquelle.osm, km: 12.0, stand: jetzt);
 
     await Fahrtplaner.neuRechnen(event: termin('e1'), jetzt: jetzt);

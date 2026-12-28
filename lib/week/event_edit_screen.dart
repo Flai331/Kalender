@@ -6,6 +6,7 @@ import '../models/reichweite.dart';
 import '../app_colors.dart';
 import '../widgets/mittel_wahl.dart';
 import '../widgets/puffer_wahl.dart';
+import '../widgets/stopp_liste.dart';
 import 'serien_frage.dart';
 import '../services/ics_service.dart';
 import '../services/category_service.dart';
@@ -523,6 +524,24 @@ class _EventEditScreenState extends State<EventEditScreen> {
     );
   }
 
+  /// Die Zwischenstopps auf dem Weg zu diesem Termin.
+  Widget _stoppZeile() {
+    final id = widget.event?.id;
+    if (id == null || _addressCtrl.text.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, left: 24),
+      child: StoppListe(
+        id: id,
+        onAenderung: () {
+          setState(() {});
+          unawaited(DepartureReminderService.scheduleAll());
+        },
+      ),
+    );
+  }
+
   /// Der Puffer fuer diesen einen Termin. Erst, wenn es ihn gibt: ohne
   /// Kennung ist nichts zu merken.
   Widget _pufferZeile() {
@@ -886,6 +905,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
             ),
             _mittelZeile(),
             _pufferZeile(),
+            _stoppZeile(),
             _gerechneteZeile(),
             const SizedBox(height: 8),
             TravelTimePicker(

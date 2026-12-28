@@ -1,9 +1,24 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/fortbewegung.dart';
 import 'fahrtplaner.dart';
 import 'feedback_service.dart';
 import 'geo_service.dart';
+
+/// Ein Halt unterwegs, so wie die Karte ihn braucht.
+///
+/// Mit Punkt faehrt man genau dorthin; ohne ihn sucht Maps die Adresse -
+/// dasselbe, was die App beim Rechnen auch tut.
+typedef Haltepunkt = ({GeoPoint? punkt, String adresse});
+
+extension HaltepunktLink on Haltepunkt {
+  /// Koordinaten, wenn es sie gibt - die sind eindeutig.
+  String get fuerLink => punkt == null
+      ? adresse.trim()
+      : '${punkt!.latitude.toStringAsFixed(6)},'
+          '${punkt!.longitude.toStringAsFixed(6)}';
+}
 
 /// Wie die Navigation gestartet wird.
 enum NaviArt {
@@ -84,21 +99,56 @@ class Navi {
     return Uri.parse('geo:0,0?q=${Uri.encodeComponent(a)}');
   }
 
-  /// Der Rueckfall im Browser, falls keine App den Link nimmt.
-  static Uri netz({String? adresse, GeoPoint? punkt}) {
+  /// Der Weg ueber Google Maps - und der einzige mit Zwischenstopps.
+  ///
+  /// `google.navigation:` kennt nur **ein** Ziel. Wer unterwegs irgendwo
+  /// halten will, braucht diesen Link: Maps zeigt die ganze Route, und man
+  /// tippt dort einmal auf "Start".
+  ///
+  /// Er ist zugleich der Rueckfall, wenn keine App den direkten Link nimmt.
+  static Uri netz({
+    String? adresse,
+    GeoPoint? punkt,
+    List<Haltepunkt> zwischen = const [],
+    Fortbewegung mittel = Fortbewegung.auto,
+  }) {
     final ziel = punkt != null
         ? '${punkt.latitude},${punkt.longitude}'
         : (adresse ?? '').trim();
+    // Google nimmt im Link hoechstens neun Zwischenstopps.
+    final halte = zwischen.take(9).map((h) => h.fuerLink).toList();
+    final wegpunkte = halte.map(Uri.encodeComponent).join('|');
     return Uri.parse('https://www.google.com/maps/dir/?api=1'
-        '&destination=${Uri.encodeComponent(ziel)}&travelmode=driving');
+        '&destination=${Uri.encodeComponent(ziel)}'
+        '${halte.isEmpty ? '' : '&waypoints=$wegpunkte'}'
+        '&travelmode=${mittel.maps}');
   }
+
+  /// Hoechstens so viele Zwischenstopps nimmt der Link.
+  static const int hoechstensHalte = 9;
 
   /// Macht die Navigation auf. Wirft nie; false heisst "ging nicht".
   static Future<bool> starten({
     String? adresse,
     GeoPoint? punkt,
     String? name,
+    List<Haltepunkt> zwischen = const [],
+    Fortbewegung mittel = Fortbewegung.auto,
   }) async {
+    // Mit Stopps gibt es nur einen Weg: die Karte mit der ganzen Route.
+    if (zwischen.isNotEmpty) {
+      final auf = starter ?? _auf;
+      try {
+        return await auf(netz(
+            adresse: adresse,
+            punkt: punkt,
+            zwischen: zwischen,
+            mittel: mittel));
+      } catch (e) {
+        FeedbackService.log('Navigation mit Stopps ging nicht: $e');
+        return false;
+      }
+    }
     final ziel = link(
         adresse: adresse, punkt: punkt, name: name, art: await art());
     if (ziel == null) return false;
@@ -111,7 +161,7 @@ class Navi {
     // Kein Kartendienst auf dem Geraet, oder er mag den Link nicht:
     // dann eben im Browser, statt gar nichts zu tun.
     try {
-      return await auf(netz(adresse: adresse, punkt: punkt));
+      return await auf(netz(adresse: adresse, punkt: punkt, mittel: mittel));
     } catch (e) {
       FeedbackService.log('Navigation im Browser ging auch nicht: $e');
       return false;

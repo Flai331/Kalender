@@ -24,6 +24,13 @@ enum Fortbewegung {
   /// `TRAFFIC_AWARE` sogar ab.
   bool get kenntVerkehr => this == Fortbewegung.auto;
 
+  /// Wie Google Maps das Mittel im Link nennt.
+  String get maps => switch (this) {
+        Fortbewegung.auto => 'driving',
+        Fortbewegung.fuss => 'walking',
+        Fortbewegung.rad => 'bicycling',
+      };
+
   /// Wie schnell man ohne Route unterwegs ist (km/h). Null heisst: nach
   /// der Entfernung gestaffelt, wie beim Auto.
   double? get tempo => switch (this) {

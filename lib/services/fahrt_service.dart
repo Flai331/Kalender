@@ -90,13 +90,15 @@ class FahrtService {
 
   /// Nur fuer Tests: statt wirklich zu Google zu gehen.
   @visibleForTesting
-  static Future<Fahrzeit?> Function(GeoPoint von, GeoPoint nach, DateTime? ab,
-      String schluessel, Fortbewegung mittel)? googleWeg;
+static Future<Fahrzeit?> Function(GeoPoint von, GeoPoint nach, DateTime? ab,
+      String schluessel, Fortbewegung mittel, List<GeoPoint> zwischen)?
+      googleWeg;
 
   /// Nur fuer Tests: statt wirklich zu OSRM zu gehen.
   @visibleForTesting
   static Future<Fahrzeit?> Function(
-      GeoPoint von, GeoPoint nach, Fortbewegung mittel)? osmWeg;
+      GeoPoint von, GeoPoint nach, Fortbewegung mittel,
+      List<GeoPoint> zwischen)? osmWeg;
 
   /// Nur fuer Tests: setzt den gemerkten Schluessel.
   @visibleForTesting
@@ -145,25 +147,30 @@ class FahrtService {
   /// [abfahrt] zaehlt nur fuer Google: nur der kennt den Verkehr, und nur
   /// in der Zukunft. Liegt sie in der Vergangenheit, wird sie weggelassen
   /// und Google rechnet mit „jetzt".
+  /// [zwischen] sind Zwischenstopps in der Reihenfolge, in der sie
+  /// abgefahren werden. Nur der Umweg steckt in der Zahl - wie lange man
+  /// dort steht, weiss keine Karte (das kommt am Stopp selbst dazu).
   static Future<Fahrzeit> rechnen({
     required GeoPoint von,
     required GeoPoint nach,
     DateTime? abfahrt,
     Fortbewegung mittel = Fortbewegung.auto,
+    List<GeoPoint> zwischen = const [],
   }) async {
     final key = await schluessel();
     if (key != null && key.isNotEmpty) {
       final ergebnis = await _versuch(
-          () => (googleWeg ?? _google)(von, nach, abfahrt, key, mittel),
+          () => (googleWeg ?? _google)(von, nach, abfahrt, key, mittel,
+              zwischen),
           'Google');
       if (ergebnis != null) return ergebnis;
     }
 
-    final frei =
-        await _versuch(() => (osmWeg ?? _osm)(von, nach, mittel), 'OSRM');
+    final frei = await _versuch(
+        () => (osmWeg ?? _osm)(von, nach, mittel, zwischen), 'OSRM');
     if (frei != null) return frei;
 
-    return geschaetzt(von, nach, mittel);
+    return geschaetzt(von, nach, mittel, zwischen);
   }
 
   /// Fuehrt einen Weg aus und macht aus jedem Fehler ein `null`, damit die
@@ -183,7 +190,8 @@ class FahrtService {
   // ── Google Routes ───────────────────────────────────────────────────────
 
   static Future<Fahrzeit?> _google(GeoPoint von, GeoPoint nach, DateTime? ab,
-      String schluessel, Fortbewegung mittel) async {
+      String schluessel, Fortbewegung mittel,
+      [List<GeoPoint> zwischen = const []]) async {
     final zeit = abfahrtFuerGoogle(ab, DateTime.now());
 
     final antwort = await http
@@ -198,6 +206,8 @@ class FahrtService {
           body: jsonEncode({
             'origin': _punkt(von),
             'destination': _punkt(nach),
+            if (zwischen.isNotEmpty)
+              'intermediates': [for (final p in zwischen) _punkt(p)],
             'travelMode': mittel.google,
             // Nur das Auto kennt Verkehr; fuer Fuss und Rad weist Google
             // die Einstellung sogar zurueck.
@@ -268,15 +278,16 @@ class FahrtService {
   /// Der oeffentliche Demo-Server des OSRM-Projekts. Kein Schluessel, kein
   /// Konto — dafuer die Bitte, ihn nicht zu fluten. Darum rechnet die App
   /// nur die naechsten Fahrten und merkt sich das Ergebnis.
-  static Future<Fahrzeit?> _osm(
-      GeoPoint von, GeoPoint nach, Fortbewegung mittel) async {
+  static Future<Fahrzeit?> _osm(GeoPoint von, GeoPoint nach,
+      Fortbewegung mittel, [List<GeoPoint> zwischen = const []]) async {
     // Der freie Dienst fuehrt oeffentlich nur das Auto-Profil; fuer Fuss
     // und Rad antwortet er oft gar nicht. Dann greift die Schaetzung, und
     // die kennt das Tempo des Mittels.
+    final punkte = [von, ...zwischen, nach]
+        .map((p) => '${p.longitude},${p.latitude}')
+        .join(';');
     final uri = Uri.parse('https://router.project-osrm.org/route/v1/'
-        '${mittel.osrm}/'
-        '${von.longitude},${von.latitude};'
-        '${nach.longitude},${nach.latitude}?overview=false');
+        '${mittel.osrm}/$punkte?overview=false');
 
     final antwort = await http.get(uri).timeout(_frist);
     if (antwort.statusCode != 200) {
@@ -307,13 +318,23 @@ class FahrtService {
 
   /// Gerechnete Fahrzeit ohne jeden Dienst.
   static Fahrzeit geschaetzt(GeoPoint von, GeoPoint nach,
-      [Fortbewegung mittel = Fortbewegung.auto]) {
-    final luft = distanceKm(
-        von.latitude, von.longitude, nach.latitude, nach.longitude);
+      [Fortbewegung mittel = Fortbewegung.auto,
+      List<GeoPoint> zwischen = const []]) {
+    // Ueber Stopps Stueck fuer Stueck: die Luftlinie von A nach C sagt
+    // nichts darueber, wie weit B abseits liegt.
+    final punkte = [von, ...zwischen, nach];
+    var minuten = 0;
+    var km = 0.0;
+    for (var i = 0; i < punkte.length - 1; i++) {
+      final luft = distanceKm(punkte[i].latitude, punkte[i].longitude,
+          punkte[i + 1].latitude, punkte[i + 1].longitude);
+      minuten += geschaetzteMinuten(luft, mittel);
+      km += luft * mittel.umweg;
+    }
     return (
-      minuten: geschaetzteMinuten(luft, mittel),
+      minuten: minuten,
       quelle: Fahrtquelle.gerechnet,
-      km: luft * mittel.umweg,
+      km: km,
       stand: DateTime.now(),
     );
   }
