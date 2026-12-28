@@ -1994,7 +1994,12 @@ den **Umweg** (den rechnet die Route) und die **Zeit, die man dort steht**
   Dort lässt sich für **diese eine Fahrt** etwas abwählen oder dazunehmen,
   ohne dass der Termin davon etwas merkt
 
-Tests: `test/stopp_test.dart` (17).
+- **Im Blatt steht der Weg** (`week/weg_zeile.dart`): „Über Tanken · Oma
+  (20 Min)", der Rückweg in einer eigenen Zeile. Ohne sie stand dort nur
+  eine Zahl, die größer war als die Strecke, und niemand sah, warum.
+  Tippen macht die Stopps zum Ändern auf; ohne Stopps steht dort nichts
+
+Tests: `test/stopp_test.dart` (21).
 
 ## Puffer: was auf jede gerechnete Fahrt kommt
 

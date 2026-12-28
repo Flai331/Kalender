@@ -3,6 +3,7 @@ import '../app_colors.dart';
 import '../week/ort_zeile.dart';
 import '../models/todo.dart';
 import '../services/local_service.dart';
+import '../week/weg_zeile.dart';
 
 class TodoStatusDialog extends StatefulWidget {
   final Todo todo;
@@ -109,6 +110,7 @@ class _TodoStatusDialogState extends State<TodoStatusDialog> {
                 if ((widget.todo.address ?? '').trim().isNotEmpty)
                   OrtZeile(
                       id: widget.todo.id, adresse: widget.todo.address),
+                WegZeile(id: widget.todo.id),
                 if (_subTasks.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   const Divider(color: AppColors.divider),

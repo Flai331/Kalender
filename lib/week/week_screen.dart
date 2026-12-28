@@ -49,6 +49,7 @@ import 'zoomanker.dart';
 import '../models/stopp.dart';
 import '../services/stopp_service.dart';
 import 'fahrt_blatt.dart';
+import 'weg_zeile.dart';
 
 const _uuid = Uuid();
 
@@ -956,6 +957,7 @@ class WeekScreenState extends State<WeekScreen>
               // Fahrzeit noch Navigation, und das sah man dem Blatt
               // vorher nicht an.
               OrtZeile(id: event.id, adresse: event.address),
+              WegZeile(id: event.id),
               // Was an An- und Abfahrt haengt: vorher sah man das erst,
               // wenn man den Knopf drueckte.
               FahrzeitZeile(

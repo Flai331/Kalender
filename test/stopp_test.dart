@@ -8,6 +8,7 @@ import 'package:kalender/services/geo_service.dart';
 import 'package:kalender/services/navi.dart';
 import 'package:kalender/services/stopp_service.dart';
 import 'package:kalender/services/travel_service.dart';
+import 'package:kalender/week/weg_zeile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Zwischenstopps: unterwegs jemanden abholen, tanken, einkaufen.
@@ -243,6 +244,34 @@ void main() {
           zwischen: [(punkt: null, adresse: 'Tankstelle')]);
       expect(gerufen?.host, 'www.google.com');
       expect(gerufen?.queryParameters['waypoints'], 'Tankstelle');
+    });
+  });
+
+  group('Was im Blatt steht', () {
+    test('ohne Stopps steht dort nichts', () {
+      expect(WegZeile.text(const []), '');
+    });
+
+    test('der Hinweg mit Aufenthalt', () {
+      expect(
+          WegZeile.text([
+            stopp('Tanken'),
+            stopp('Oma', minuten: 20),
+          ]),
+          'Über Tanken · Oma (20 Min)');
+    });
+
+    test('der Rückweg steht in einer eigenen Zeile', () {
+      final text = WegZeile.text([
+        stopp('Tanken'),
+        stopp('Lidl', weg: StoppWeg.zurueck, minuten: 15),
+      ]);
+      expect(text, 'Über Tanken\nZurück über Lidl (15 Min)');
+    });
+
+    test('wer auf beiden Wegen liegt, steht auch zweimal da', () {
+      final text = WegZeile.text([stopp('Oma', weg: StoppWeg.beide)]);
+      expect(text, 'Über Oma\nZurück über Oma');
     });
   });
 

@@ -3,6 +3,7 @@ import '../app_colors.dart';
 import '../models/calendar_event.dart';
 import 'fahrzeit_zeile.dart';
 import 'ort_zeile.dart';
+import 'weg_zeile.dart';
 
 class EventStatusDialog extends StatelessWidget {
   final CalendarEvent event;
@@ -76,6 +77,7 @@ class EventStatusDialog extends StatelessWidget {
                 ),
                 OrtZeile(id: event.id, adresse: event.address),
                 FahrzeitZeile(event: event),
+                WegZeile(id: event.id),
                 const SizedBox(height: 16),
                 const Divider(color: AppColors.divider),
                 const SizedBox(height: 8),
