@@ -38,6 +38,7 @@ import '../vorlagen/vorlagen_screen.dart';
 import '../widgets/save_feedback.dart';
 import '../widgets/feedback_button.dart';
 import '../widgets/travel_time_picker.dart';
+import '../widgets/formular_rand.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -1698,7 +1699,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: const [FeedbackIconButton()],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: formularRand(context),
         children: [
           // ICS Kalender
           _Section(

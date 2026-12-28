@@ -11,6 +11,7 @@ import '../services/local_service.dart';
 import '../services/reminder_service.dart';
 import '../widgets/feedback_button.dart';
 import '../widgets/save_feedback.dart';
+import '../widgets/formular_rand.dart';
 
 const _uuid = Uuid();
 
@@ -152,7 +153,7 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: formularRand(context),
         children: [
           _Field(controller: _titleCtrl, label: 'Titel', hint: 'z.B. Sportstunde eintragen'),
           const SizedBox(height: 12),
@@ -529,7 +530,7 @@ class _YearlyChecklistEditScreenState
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: formularRand(context),
         children: [
           _Field(
               controller: _titleCtrl,

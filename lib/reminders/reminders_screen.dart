@@ -5,6 +5,7 @@ import '../models/yearly_checklist.dart';
 import '../services/local_service.dart';
 import 'reminder_edit_screen.dart';
 import '../widgets/feedback_button.dart';
+import '../widgets/formular_rand.dart';
 
 class RemindersScreen extends StatelessWidget {
   const RemindersScreen({super.key});
@@ -65,7 +66,7 @@ class _SeriesRemindersTab extends StatelessWidget {
                   onAdd: () => _openEdit(context),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.all(12),
+                  padding: formularRand(context, seiten: 12),
                   itemCount: reminders.length,
                   itemBuilder: (ctx, i) {
                     final r = reminders[i];
@@ -201,7 +202,7 @@ class _YearlyChecklistsTab extends StatelessWidget {
                   onAdd: () => _openEdit(context),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.all(12),
+                  padding: formularRand(context, seiten: 12),
                   itemCount: lists.length,
                   itemBuilder: (ctx, i) {
                     final c = lists[i];

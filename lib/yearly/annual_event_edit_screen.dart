@@ -6,6 +6,7 @@ import '../widgets/category_picker.dart';
 import '../models/annual_event.dart';
 import '../services/local_service.dart';
 import '../widgets/save_feedback.dart';
+import '../widgets/formular_rand.dart';
 
 const _uuid = Uuid();
 
@@ -170,7 +171,7 @@ class _AnnualEventEditScreenState extends State<AnnualEventEditScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: formularRand(context),
         children: [
           TextField(
             controller: _nameCtrl,

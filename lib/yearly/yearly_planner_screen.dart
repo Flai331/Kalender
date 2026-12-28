@@ -3,6 +3,7 @@ import '../app_colors.dart';
 import '../models/annual_event.dart';
 import '../services/local_service.dart';
 import 'annual_event_edit_screen.dart';
+import '../widgets/formular_rand.dart';
 
 class YearlyPlannerScreen extends StatelessWidget {
   const YearlyPlannerScreen({super.key});
@@ -47,7 +48,7 @@ class YearlyPlannerScreen extends StatelessWidget {
             );
           }
           return ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding: formularRand(context),
             itemCount: years.length,
             itemBuilder: (context, yi) {
               final year = years[yi];

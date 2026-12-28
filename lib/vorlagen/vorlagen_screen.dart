@@ -5,6 +5,7 @@ import '../models/vorlage.dart';
 import '../services/vorlagen_service.dart';
 import '../widgets/save_feedback.dart';
 import '../widgets/vorlagen_feld.dart';
+import '../widgets/formular_rand.dart';
 
 /// Die gespeicherten Vorlagen ansehen, umbenennen, loeschen.
 ///
@@ -133,7 +134,8 @@ class _VorlagenScreenState extends State<VorlagenScreen> {
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.primary))
           : ListView(
-              padding: const EdgeInsets.fromLTRB(12, 16, 12, 24),
+              padding: formularRand(context, seiten: 12)
+                  .copyWith(top: 16, bottom: 24 + unten(context)),
               children: [
                 const Padding(
                   padding: EdgeInsets.fromLTRB(4, 0, 4, 12),

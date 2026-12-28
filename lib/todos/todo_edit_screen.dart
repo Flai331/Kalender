@@ -22,6 +22,7 @@ import '../widgets/feedback_button.dart';
 import '../widgets/listen_picker.dart';
 import '../widgets/save_feedback.dart';
 import '../widgets/vorlagen_feld.dart';
+import '../widgets/formular_rand.dart';
 
 const _uuid = Uuid();
 
@@ -337,7 +338,7 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: formularRand(context),
         children: [
           // Titel
           VorlagenFeld(

@@ -4,6 +4,7 @@ import '../models/week_note.dart';
 import '../services/local_service.dart';
 import '../widgets/save_feedback.dart';
 import '../widgets/feedback_button.dart';
+import '../widgets/formular_rand.dart';
 
 class NotesScreen extends StatefulWidget {
   const NotesScreen({super.key});
@@ -135,7 +136,7 @@ class _NotesScreenState extends State<NotesScreen> {
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.primary))
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: formularRand(context),
               children: [
                 // Wochenziele
                 _SectionHeader(

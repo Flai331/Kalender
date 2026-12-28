@@ -26,6 +26,7 @@ import '../widgets/save_feedback.dart';
 import '../services/fahrtplaner.dart';
 import '../widgets/travel_time_picker.dart';
 import '../widgets/vorlagen_feld.dart';
+import '../widgets/formular_rand.dart';
 
 const _uuid = Uuid();
 
@@ -804,7 +805,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: formularRand(context),
         children: [
           if (widget.drueben) _druebenHinweis(),
           VorlagenFeld(

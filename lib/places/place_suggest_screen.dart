@@ -8,6 +8,7 @@ import '../services/local_service.dart';
 import '../services/place_service.dart';
 import '../widgets/save_feedback.dart';
 import 'places_screen.dart' show wochentagKurz;
+import '../widgets/formular_rand.dart';
 
 /// „In welches Studio kann ich heute?" — die Antwort, wenn der Termin
 /// ansteht.
@@ -138,7 +139,8 @@ class _PlaceSuggestScreenState extends State<PlaceSuggestScreen> {
       body: _laedt
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+              padding: formularRand(context, seiten: 12)
+                  .copyWith(bottom: 24 + unten(context)),
               children: [
                 _standortZeile(),
                 const SizedBox(height: 12),

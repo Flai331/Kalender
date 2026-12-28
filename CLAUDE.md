@@ -734,6 +734,23 @@ darum, was `GeraeteSchreiber.istEigen` kennt.
 * Nur `source == 'app'`: ein importierter Termin steht in seinem Kalender
   schon.
 
+## Platz für die Leiste unten (`widgets/formular_rand.dart`)
+
+Android legt die Navigationsleiste — den Strich zum Wischen oder die drei
+Knöpfe — **über** den Inhalt. Ein `padding: EdgeInsets.all(16)` unter
+einer Liste, die scrollt, reicht darum nicht: die letzte Zeile stand halb
+darunter.
+
+- `formularRand(context, {seiten = 16})` gibt den Rand mit Zuschlag unten.
+  Jeder Bildschirm, der scrollt, nimmt den
+- **`viewPadding`, nicht `padding`:** mit offener Tastatur fällt
+  `padding.bottom` auf null, die Leiste ist aber weiter da
+- **Ausnahme:** wer unter der Liste eine feste Leiste hat (ein Knopf über
+  die ganze Breite in einer `SafeArea`), braucht nichts — die hält den
+  Platz schon frei. Ein zweiter Zuschlag wäre dort zu viel
+- `test/formular_rand_test.dart` (5) läuft am Ende über `lib/` und fängt
+  die nächste feste Zahl unter einer Liste ab, bevor sie jemand sieht
+
 ## Wie weit eine Änderung reicht (`models/reichweite.dart`)
 
 Ein Termin aus einer Wiederholung ist kein Termin, sondern einer von

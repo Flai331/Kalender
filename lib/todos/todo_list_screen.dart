@@ -9,6 +9,7 @@ import 'todo_card.dart';
 import 'todo_edit_screen.dart';
 import 'todo_status_dialog.dart';
 import '../widgets/feedback_button.dart';
+import '../widgets/formular_rand.dart';
 
 class TodoListScreen extends StatefulWidget {
   const TodoListScreen({super.key});
@@ -156,7 +157,7 @@ class _TodoListScreenState extends State<TodoListScreen> {
         ),
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.all(12),
+            padding: formularRand(context, seiten: 12),
             itemCount: todos.length,
             itemBuilder: (ctx, i) {
               final todo = todos[i];
