@@ -610,7 +610,10 @@ class _EventEditScreenState extends State<EventEditScreen> {
           'zum Lesen.');
       return;
     }
-    Navigator.pop(context, true);
+    // Die Reichweite geht mit zurueck: die Wochenansicht nimmt genau die
+    // Termine sofort heraus, die wirklich weg sind, und muss nicht erst
+    // alle Kalender neu lesen.
+    Navigator.pop(context, weite);
   }
 
   /// Die Zeile ueber dem Formular: wo der Termin liegt, und was das

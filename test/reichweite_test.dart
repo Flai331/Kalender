@@ -49,6 +49,58 @@ void main() {
     });
   });
 
+  group('Was sofort aus der Ansicht geht', () {
+    // Das Loeschen geht schnell, das Neulesen aller Kalender danach
+    // nicht — so lange stuenden sie sonst noch da, obwohl sie weg sind.
+    final serie = [
+      termin('dev_42@1')
+          .copyWith(startTime: DateTime(2026, 12, 21, 17)),
+      termin('dev_42@2')
+          .copyWith(startTime: DateTime(2026, 12, 28, 17)),
+      termin('dev_42@3')
+          .copyWith(startTime: DateTime(2027, 1, 4, 17)),
+      // Ein anderer Termin, der nichts damit zu tun hat.
+      termin('dev_99@2')
+          .copyWith(startTime: DateTime(2026, 12, 28, 18)),
+    ];
+
+    test('nur dieser: genau einer', () {
+      expect(
+          GeraeteKalenderService.betroffene(
+              serie, serie[1], Reichweite.nurDieser),
+          ['dev_42@2']);
+    });
+
+    test('alle folgenden: die davor bleiben stehen', () {
+      expect(
+          GeraeteKalenderService.betroffene(
+              serie, serie[1], Reichweite.dieserUndFolgende),
+          ['dev_42@2', 'dev_42@3'],
+          reason: 'der vom 21.12. bleibt drüben stehen, also auch hier');
+    });
+
+    test('die ganze Serie: alle drei, aber nicht der fremde', () {
+      expect(
+          GeraeteKalenderService.betroffene(
+              serie, serie[1], Reichweite.ganzeSerie),
+          ['dev_42@1', 'dev_42@2', 'dev_42@3']);
+    });
+
+    test('ohne Serie bleibt es bei dem einen', () {
+      final allein = termin(einzeln);
+      expect(
+          GeraeteKalenderService.betroffene(
+              [allein, ...serie], allein, Reichweite.ganzeSerie),
+          [einzeln]);
+    });
+
+    test('die Serienkennung ist der Teil vor dem @', () {
+      expect(GeraeteKalenderService.serieAus(ausSerie), '42');
+      expect(GeraeteKalenderService.serieAus(einzeln), isNull);
+      expect(GeraeteKalenderService.serieAus('ics:fremd'), isNull);
+    });
+  });
+
   group('Löschen', () {
     test('ohne Angabe nur dieser eine', () async {
       String? einzelnGeloescht;

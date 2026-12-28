@@ -771,7 +771,17 @@ Termin herkommt:
   „Ausblenden" als Ausweg in der Meldung — verstecken geht immer
 - Einen **ganzen** Kalender versteckt man weiter in den Einstellungen
 
-Tests: `test/reichweite_test.dart` (11), `test/serien_frage_test.dart` (4).
+- **Weg ist sofort weg.** Das Loeschen selbst geht schnell, das Neulesen
+  aller Kalender danach nicht (~10 s). Der Termin geht darum erst aus der
+  Ansicht und dann drueben weg: `_verschwindend` haelt die Kennungen so
+  lange fest, bis neu gelesen ist, sonst brachte ein Abruf, der noch
+  unterwegs war, ihn zurueck. Nimmt der Kalender das Loeschen nicht an,
+  kommt er zurueck in die Ansicht. `GeraeteKalenderService.betroffene`
+  sagt, welche Geschwister mitgehen — bei „alle folgenden" eben nur die
+  ab hier. Auch das Formular gibt die Reichweite zurück, damit es von
+  dort genauso schnell geht
+
+Tests: `test/reichweite_test.dart` (16), `test/serien_frage_test.dart` (4).
 
 ## Die Kalender des Handys (`services/geraete_kalender_service.dart`)
 

@@ -131,6 +131,16 @@ class WeekScreenState extends State<WeekScreen>
   /// Durchgang einmal beschafft und nur, wenn wirklich etwas zu planen ist.
   Planungsvorrat? _vorrat;
   final Set<String> _overriddenIcsIds = {};
+
+  /// Termine, die gerade drueben geloescht werden.
+  ///
+  /// Das Loeschen selbst geht schnell, aber danach liest die App alle
+  /// Kalender neu - rund zehn Sekunden, in denen der Termin sonst noch
+  /// dastuende, obwohl er schon weg ist. Er geht darum sofort aus der
+  /// Ansicht und kommt nur zurueck, wenn der Kalender das Loeschen nicht
+  /// angenommen hat. Anders als `_overriddenIcsIds` wird das hier nicht
+  /// gespeichert: ausgeblendet ist er nicht, er ist weg.
+  final Set<String> _verschwindend = {};
   static const String _overriddenIcsKey = IcsService.overriddenKey;
 
   double _hourHeight = 60.0;
@@ -464,7 +474,8 @@ class WeekScreenState extends State<WeekScreen>
     bool sichtbar(CalendarEvent e) =>
         e.startTime.isBefore(end) &&
         !e.endTime.isBefore(start) &&
-        !_overriddenIcsIds.contains(e.id);
+        !_overriddenIcsIds.contains(e.id) &&
+        !_verschwindend.contains(e.id);
     setState(() {
       // Was die App selbst in einen Kalender des Handys geschrieben hat,
       // kommt von dort zurueck - auf drei Wegen, und nur auf einem davon mit
@@ -520,10 +531,22 @@ class WeekScreenState extends State<WeekScreen>
             ? Reichweite.nurDieser
             : null;
     if (weite == null || !mounted) return;
+    // Zuerst aus der Ansicht, dann erst drueben: alles andere sieht aus,
+    // als haette der Knopf nicht getroffen.
+    final weg = GeraeteKalenderService.betroffene(_icsEvents, event, weite);
+    setState(() {
+      _verschwindend.addAll(weg);
+      _icsEvents = _icsEvents.where((e) => !weg.contains(e.id)).toList();
+    });
     final ok =
         await GeraeteSchreiber.druebenEntfernen(event.id, reichweite: weite);
     if (!mounted) return;
     if (!ok) {
+      // Er ist doch noch da: zurueck in die Ansicht, sonst fehlt er bis
+      // zum naechsten Abruf, ohne geloescht zu sein.
+      setState(() => _verschwindend.removeAll(weg));
+      await _loadIcsEvents();
+      if (!mounted) return;
       // Meist: der Kalender laesst sich nur lesen. Ausblenden geht immer,
       // also steht es gleich als Ausweg daneben.
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -538,15 +561,21 @@ class WeekScreenState extends State<WeekScreen>
       ));
       return;
     }
-    await _loadIcsEvents();
-    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(weite == Reichweite.nurDieser
           ? '${event.title} gelöscht'
           : '${event.title}: ${weite.label.toLowerCase()} gelöscht'),
       duration: const Duration(seconds: 4),
     ));
+    // Jetzt erst die Kalender neu lesen. Der Merker bleibt so lange
+    // stehen: ein Abruf, der noch unterwegs war, brachte ihn sonst
+    // zurueck.
+    await _loadIcsEvents();
+    if (!mounted) return;
+    setState(() => _verschwindend.removeAll(weg));
   }
+
+
 
   /// Die Rueckfrage vor dem Loeschen eines einzelnen Termins.
   Future<bool> _loeschenBestaetigen(CalendarEvent event) async {
@@ -1034,12 +1063,28 @@ class WeekScreenState extends State<WeekScreen>
       // Kalender neu gelesen werden — die Kennung einer Wiederholung
       // gilt nach einer Verschiebung nicht mehr.
       if (action == 'edit' && istGeraet) {
-        final geaendert = await Navigator.push<bool>(
+        final ergebnis = await Navigator.push<Object?>(
           context,
           MaterialPageRoute(
               builder: (_) => EventEditScreen(event: event, drueben: true)),
         );
-        if (geaendert == true && mounted) {
+        if (!mounted) return;
+        // Geloescht: der Termin geht sofort aus der Ansicht, das Neulesen
+        // laeuft dahinter. Sonst stuende er noch zehn Sekunden da.
+        if (ergebnis is Reichweite) {
+          final weg = GeraeteKalenderService.betroffene(
+              _icsEvents, event, ergebnis);
+          setState(() {
+            _verschwindend.addAll(weg);
+            _icsEvents = _icsEvents.where((e) => !weg.contains(e.id)).toList();
+          });
+          IcsService.pufferVeralten();
+          await _loadIcsEvents();
+          if (!mounted) return;
+          setState(() => _verschwindend.removeAll(weg));
+          return;
+        }
+        if (ergebnis == true) {
           IcsService.pufferVeralten();
           await _loadIcsEvents();
         }

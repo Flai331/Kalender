@@ -2,6 +2,7 @@ import 'package:device_calendar_plus/device_calendar_plus.dart' as dc;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../models/calendar_event.dart';
+import '../models/reichweite.dart';
 import 'beschreibung.dart';
 import 'geraete_schreiber.dart';
 import '../models/ics_source.dart';
@@ -128,6 +129,35 @@ class GeraeteKalenderService {
   /// heraus.
   static bool istWiederholung(String appId) =>
       (instanzAus(appId) ?? '').contains('@');
+
+  /// Die Kennung der Serie in `dev_<eventId>@<zeitpunkt>`, ohne Zeitpunkt.
+  /// Null, wenn es keine Wiederholung ist.
+  static String? serieAus(String appId) {
+    final instanz = instanzAus(appId);
+    final i = instanz?.indexOf('@') ?? -1;
+    return i < 0 ? null : instanz!.substring(0, i);
+  }
+
+  /// Welche Termine ein Loeschen mit dieser [Reichweite] wegnimmt.
+  ///
+  /// Die Ansicht braucht das, um sie sofort herauszunehmen: das Loeschen
+  /// selbst geht schnell, das Neulesen aller Kalender danach nicht, und so
+  /// lange stuenden sie sonst noch da, obwohl sie weg sind.
+  ///
+  /// Bei "nur dieser" genau der eine. Bei "alle folgenden" die Geschwister
+  /// ab diesem Beginn - die davor bleiben drueben stehen, also auch hier.
+  static List<String> betroffene(Iterable<CalendarEvent> alle,
+      CalendarEvent event, Reichweite weite) {
+    final serie = serieAus(event.id);
+    if (!weite.trifftSerie || serie == null) return [event.id];
+    return alle
+        .where((e) =>
+            serieAus(e.id) == serie &&
+            (weite == Reichweite.ganzeSerie ||
+                !e.startTime.isBefore(event.startTime)))
+        .map((e) => e.id)
+        .toList();
+  }
 
   // ── Lesen ──────────────────────────────────────────────────
 
