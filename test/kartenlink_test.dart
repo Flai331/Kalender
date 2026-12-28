@@ -157,6 +157,63 @@ void main() {
     });
   });
 
+  group('Der Ladenname vor der Adresse', () {
+    // Ein geteilter Ortslink sieht so aus - ohne jede Koordinate. Wer den
+    // ganzen Satz dem Geocoder vorlegt, bekommt irgendetwas zurueck: hier
+    // kam einmal eine Arztpraxis in Osnabrück heraus.
+    const echt = 'https://www.google.com/maps/place/'
+        'Meller+Kebap+Haus,+Kampstra%C3%9Fe+13,+49324+Melle/'
+        'data=!4m2!3m1!1s0x47ba1d420b6059d9:0x478a0e7525b09991!18m1!1e1'
+        '?utm_source=mstt_1&entry=gps';
+
+    test('gesucht wird nur nach der Adresse', () {
+      final ziel = Kartenlink.lesen(echt);
+      expect(ziel.hatPunkt, isFalse, reason: 'da steht keine Koordinate');
+      expect(ziel.suchtext, 'Kampstraße 13, 49324 Melle');
+    });
+
+    test('der Name bleibt als Beschriftung stehen', () {
+      expect(Kartenlink.lesen(echt).name,
+          'Meller Kebap Haus, Kampstraße 13, 49324 Melle');
+    });
+
+    test('die Adresse wird aus der Zeile geschnitten', () {
+      expect(Kartenlink.adressteil('Meller Kebap Haus, Kampstraße 13, '
+          '49324 Melle'), 'Kampstraße 13, 49324 Melle');
+      expect(
+          Kartenlink.adressteil('Zoo Osnabrück, Am Waldzoo 2-3, '
+              '49082 Osnabrück'),
+          'Am Waldzoo 2-3, 49082 Osnabrück');
+    });
+
+    test('ohne Hausnummer bleibt der Ort stehen', () {
+      expect(Kartenlink.adressteil('Eisstadion, 49324 Melle'),
+          '49324 Melle');
+    });
+
+    test('eine reine Adresse bleibt unberührt', () {
+      expect(Kartenlink.adressteil('Kampstraße 13, 49324 Melle'), isNull,
+          reason: 'da steht kein Name davor, nichts abzuschneiden');
+      expect(Kartenlink.adressteil('Melle'), isNull);
+      expect(Kartenlink.adressteil('Hauptstraße 5, Berlin'), isNull);
+    });
+
+    test('ein Umlaut im Link wirft das Lesen nicht um', () {
+      // Uri.decodeComponent warf hier - und mit ihm flog der ganze Link
+      // weg, samt Adresse. Herausgekommen ist dann irgendein Ort.
+      expect(() => Kartenlink.lesen(echt), returnsNormally);
+      expect(Kartenlink.lesen(echt).leer, isFalse);
+    });
+
+    test('eine Koordinate im Link sticht die Adresse', () {
+      final ziel = Kartenlink.lesen(
+          'https://www.google.com/maps/place/Meller+Kebap+Haus,+'
+          'Kampstra%C3%9Fe+13,+49324+Melle/data=!8m2!3d52.2036!4d8.3395');
+      expect(ziel.hatPunkt, isTrue);
+      expect(ziel.lat, 52.2036);
+    });
+  });
+
   group('istKartenlink', () {
     test('erkennt Karten und laesst Adressen in Ruhe', () {
       expect(Kartenlink.istKartenlink('https://maps.app.goo.gl/x'), isTrue);

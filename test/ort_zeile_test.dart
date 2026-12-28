@@ -25,9 +25,15 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     Fahrtplaner.resetForTesting(zeiten: {}, orte: {});
     Fahrtplaner.zielWeg = null;
+    GeoService.resetForTesting();
+    GeoService.beschreibenWeg = (_) async => 'Am Waldzoo 2, 49082 Osnabrück';
+    GeoService.letzterStandortWeg = () async => const GeoPoint(52.2, 8.0);
   });
 
-  tearDown(() => Fahrtplaner.zielWeg = null);
+  tearDown(() {
+    Fahrtplaner.zielWeg = null;
+    GeoService.resetForTesting();
+  });
 
   testWidgets('ohne Ort sagt die Zeile, was fehlt', (tester) async {
     await zeigen(tester);
@@ -38,8 +44,23 @@ void main() {
     Fahrtplaner.resetForTesting(
         zeiten: {}, orte: {'Hilter': (punkt: punkt, name: 'Hilter')});
     await zeigen(tester, adresse: 'Hilter');
+    await tester.pumpAndSettle();
     expect(find.text('Hilter'), findsOneWidget);
-    expect(find.text('Ort gefunden'), findsOneWidget);
+    expect(find.textContaining('Gefunden: Am Waldzoo 2, 49082 Osnabrück'),
+        findsOneWidget,
+        reason: 'was dort steht, nicht nur dass etwas dasteht');
+    expect(find.textContaining('von dir'), findsOneWidget,
+        reason: 'und wo das ungefähr liegt');
+  });
+
+  testWidgets('lässt sich nichts nachschlagen, steht der Punkt da',
+      (tester) async {
+    GeoService.beschreibenWeg = (_) async => null;
+    Fahrtplaner.resetForTesting(
+        zeiten: {}, orte: {'Hilter': (punkt: punkt, name: 'Hilter')});
+    await zeigen(tester, adresse: 'Hilter');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Gefunden: 52.2799, 8.0472'), findsOneWidget);
   });
 
   testWidgets('ein unbekannter Ort will geprüft werden', (tester) async {
@@ -52,7 +73,7 @@ void main() {
     await zeigen(tester, adresse: 'Hilter');
     await tester.tap(find.textContaining('Noch nicht nachgeschlagen'));
     await tester.pumpAndSettle();
-    expect(find.text('Ort gefunden'), findsOneWidget);
+    expect(find.textContaining('Gefunden:'), findsOneWidget);
     expect(Fahrtplaner.ortBekannt('Hilter')?.punkt, punkt,
         reason: 'einmal nachgeschlagen reicht');
   });

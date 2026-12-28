@@ -2061,7 +2061,7 @@ im To-do-Blatt und sagt, woran man ist:
 
 | Zeichen | Lage |
 |---|---|
-| grün „Ort gefunden" | ein Punkt ist bekannt — Fahrzeit und Navigation gehen |
+| grün „Gefunden: …" | ein Punkt ist bekannt — Fahrzeit und Navigation gehen |
 | gelb „Noch nicht nachgeschlagen" | antippen schlägt nach (`Fahrtplaner.ortSuchen`) |
 | rot „Nicht gefunden" | die Fahrzeit bleibt bei der eingestellten Zahl |
 | grau „Kein Ort" | ohne ihn gibt es weder Fahrzeit noch Navigation |
@@ -2072,6 +2072,30 @@ im To-do-Blatt und sagt, woran man ist:
   „Nicht gefunden" gilt darum nur für diesen einen Versuch; beim nächsten
   Öffnen steht wieder „noch nicht nachgeschlagen"
 - Im To-do-Blatt nur, wenn ein Ort dransteht
+- **Was gefunden wurde, steht dabei** — rückwärts nachgeschlagen
+  (`GeoService.beschreibung`, gemerkt, damit nicht jede Zeile beim Zeichnen
+  fragt) und wie weit es weg ist (`letzterStandort`, ohne GPS zu wecken und
+  mit Frist). „Grün" allein sagt nämlich nicht, ob der **richtige** Ort
+  gefunden wurde: einmal war es eine Arztpraxis zwei Städte weiter
+- **Antippen zeigt die anderen Treffer** (`week/treffer_wahl.dart`), jeder
+  mit Adresse, Koordinate und Entfernung. Einen zu wählen setzt den Punkt
+  (`Fahrtplaner.ortSetzen`) und wirft die dazu gerechneten Fahrzeiten weg:
+  sie galten dem falschen Punkt
+
+### Warum ein Ladenname den Geocoder in die Irre führt
+
+Ein geteilter Google-Ortslink trägt oft **keine Koordinate**, sondern nur
+`/maps/place/Meller+Kebap+Haus,+Kampstraße+13,+49324+Melle/data=!4m2…`.
+Der Geocoder sucht dann nach dem ganzen Satz, kennt den Laden nicht und
+nimmt, was am ähnlichsten klingt.
+
+- `Kartenlink.adressteil` schneidet den Namen ab: gesucht wird
+  `Kampstraße 13, 49324 Melle`, als Beschriftung bleibt der ganze Text
+- `GeoService.punkteZu` fragt **erst ohne** den Namen und nur zur Not mit —
+  das gilt auch für eine von Hand getippte Adresse mit Ladennamen davor
+- `Uri.decodeComponent` warf bei genau diesem Link („Illegal percent
+  encoding"), und damit fiel das Lesen des ganzen Links aus. Im Pfad wird
+  darum `_lesbar` benutzt, das so etwas wegsteckt
 
 ## Womit man hinfährt (`models/fortbewegung.dart`)
 
@@ -2141,7 +2165,8 @@ steht (`_taugt`). Von Hand geht es an drei Stellen:
 Listen steht. Für einen einzelnen Termin läuft es darum mit
 `aufraeumen: false` — sonst wäre das Gemerkte aller anderen hin.
 
-Tests: `test/ort_zeile_test.dart` (8), `test/neu_rechnen_test.dart` (6),
+Tests: `test/ort_zeile_test.dart` (10), `test/geo_treffer_test.dart` (7),
+`test/neu_rechnen_test.dart` (6),
 `test/fortbewegung_test.dart` (15).
 
 ## Imports week_screen.dart

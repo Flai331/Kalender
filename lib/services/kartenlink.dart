@@ -127,12 +127,13 @@ class Kartenlink {
       );
     }
     // Ohne Koordinaten bleibt der Text — der Geocoder kann damit noch was
-    // anfangen, wir hier nicht.
+    // anfangen, wir hier nicht. Ein Ladenname davor fuehrt ihn aber in die
+    // Irre, darum zuerst die reine Adresse.
     return (
       lat: null,
       lon: null,
       kurzlink: null,
-      suchtext: _suchtext(uri) ?? name,
+      suchtext: _suchtext(uri) ?? adressteil(name ?? '') ?? name,
       name: name,
     );
   }
@@ -195,11 +196,40 @@ class Kartenlink {
     if (ausOsm != null) return ausOsm;
 
     // /maps/place/52.5162746,13.3777041
+    //
+    // Ueber _lesbar, nicht ueber Uri.decodeComponent: das wirft bei
+    // Zeichen, die Google ungefragt mitschickt, und riss damit das Lesen
+    // des ganzen Links ab - der Ort war dann einfach weg.
     for (final teil in uri.pathSegments) {
-      final punkt = _koordinaten(Uri.decodeComponent(teil));
+      final punkt = _koordinaten(_lesbar(teil));
       if (punkt != null) return punkt;
     }
     return null;
+  }
+
+  /// Die reine Adresse aus einer Zeile, die mit einem Namen anfaengt.
+  ///
+  /// Google schreibt in einen geteilten Ortslink den Namen des Ladens vor
+  /// die Adresse: `Meller Kebap Haus, Kampstrasse 13, 49324 Melle`. Der
+  /// Geocoder sucht dann nach dem ganzen Satz, findet den Laden nicht und
+  /// nimmt, was am aehnlichsten klingt - einmal war das eine Arztpraxis
+  /// zwei Staedte weiter. Mit `Kampstrasse 13, 49324 Melle` findet er die
+  /// Stelle dagegen sicher.
+  ///
+  /// Null heisst: da steht kein Name davor, der Text taugt so wie er ist.
+  static String? adressteil(String text) {
+    final teile = text
+        .split(',')
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (teile.length < 2) return null;
+    // Die Zeile mit der Postleitzahl: davor steht die Strasse.
+    final plz = teile.indexWhere((t) => RegExp(r'^\d{4,5}\s+\S').hasMatch(t));
+    if (plz < 1) return null;
+    final strasse = RegExp(r'\d').hasMatch(teile[plz - 1]) ? plz - 1 : plz;
+    if (strasse < 1) return null;
+    return teile.sublist(strasse).join(', ');
   }
 
   /// Die Beschriftung aus `/maps/place/<name>/…`.

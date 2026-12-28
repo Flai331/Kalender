@@ -384,6 +384,19 @@ class Fahrtplaner {
     return a.isEmpty ? null : _orte[a];
   }
 
+  /// Setzt den Punkt zu einer Adresse von Hand - wenn der gefundene
+  /// falsch war.
+  ///
+  /// Die gemerkten Fahrzeiten zu dieser Adresse fallen dabei weg: sie
+  /// wurden zum alten, falschen Punkt gerechnet.
+  static Future<void> ortSetzen(String adresse, Ziel ziel) async {
+    final a = adresse.trim();
+    if (a.isEmpty) return;
+    _orte[a] = ziel;
+    _zeiten.removeWhere((_, g) => g.adresse.trim() == a);
+    await _sichern();
+  }
+
   /// Schlaegt eine Adresse nach und merkt sie sich. Null heisst: nichts
   /// gefunden. Wirft nie.
   static Future<Ziel?> ortSuchen(String? adresse) async {
