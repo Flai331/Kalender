@@ -27,6 +27,7 @@ import '../services/feedback_service.dart';
 import '../services/ics_service.dart';
 import '../services/local_service.dart';
 import '../models/fortbewegung.dart';
+import '../widgets/puffer_wahl.dart';
 import '../services/navi.dart';
 import '../services/reminder_service.dart';
 import '../services/travel_service.dart';
@@ -75,6 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _fahrzeitAn = true;
   NaviArt _naviArt = NaviArt.google;
   Fortbewegung _mittel = Fortbewegung.auto;
+  int _puffer = Fahrtplaner.pufferVorgabe;
   bool _hatSchluessel = false;
 
   List<String> _blockingAllDayCats = ['vacation'];
@@ -194,6 +196,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             inheritLabel: 'Keine Vorgabe',
             onChanged: (v) =>
                 _setCalendarTravel(calendarId, t.copyWith(after: v)),
+          ),
+          const SizedBox(height: 10),
+          const Text('Puffer auf gerechnete Fahrten',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+          const SizedBox(height: 6),
+          PufferWahl(
+            wert: Fahrtplaner.pufferAnKalender(calendarId),
+            erbt: Fahrtplaner.puffer,
+            onWahl: (m) async {
+              await Fahrtplaner.setPufferAnKalender(calendarId, m);
+              if (!mounted) return;
+              setState(() {});
+              unawaited(DepartureReminderService.scheduleAll());
+            },
           ),
         ],
       ),
@@ -472,6 +488,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _hatSchluessel = schluessel;
       _naviArt = naviArt;
       _mittel = Fahrtplaner.mittel;
+      _puffer = Fahrtplaner.puffer;
     });
   }
 
@@ -2019,6 +2036,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     if (!mounted) return;
                     _gespeichert();
                   },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Puffer auf jede gerechnete Fahrt',
+                        style: TextStyle(
+                            color: AppColors.textPrimary, fontSize: 14)),
+                    const SizedBox(height: 4),
+                    const Text(
+                        'Für Jacke, Schlüssel und Einparken — eine Route '
+                        'rechnet nur von Tür zu Tür. Je Kalender, Serie und '
+                        'Termin lässt sich etwas anderes einstellen.',
+                        style: TextStyle(
+                            color: AppColors.textSecondary, fontSize: 12)),
+                    const SizedBox(height: 8),
+                    PufferWahl(
+                      wert: _puffer,
+                      onWahl: (m) async {
+                        if (m == null) return;
+                        setState(() => _puffer = m);
+                        await Fahrtplaner.setPuffer(m);
+                        unawaited(DepartureReminderService.scheduleAll());
+                        if (!mounted) return;
+                        _gespeichert();
+                      },
+                    ),
+                  ],
                 ),
               ),
               ListTile(

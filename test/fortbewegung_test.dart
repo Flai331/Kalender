@@ -177,7 +177,7 @@ void main() {
           mittelJe: {'e1': Fortbewegung.rad});
       final e = TravelService.resolve(termin(DateTime(2026, 12, 27, 18)));
       expect(FahrzeitZeile.herkunft(e),
-          'gerechnet (Fahrrad), mit 5 Min Rüstzeit');
+          'gerechnet (Fahrrad), mit 5 Min Puffer');
     });
   });
 }

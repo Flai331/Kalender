@@ -300,7 +300,7 @@ void main() {
       Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
       expect(TravelService.resolve(eigener(before: 30)).travelMinutesBefore,
           28,
-          reason: '23 Min Route und 5 Min Rüstzeit');
+          reason: '23 Min Route und 5 Min Puffer');
     });
 
     test('füllt die Lücke, wo nichts eingestellt ist', () {
@@ -358,10 +358,10 @@ void main() {
     });
   });
 
-  group('Rüstzeit', () {
+  group('Puffer', () {
     test('zu jeder gerechneten Route kommen fünf Minuten je Seite', () {
       Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
-      expect(Fahrtplaner.ruestzeit, 5);
+      expect(Fahrtplaner.puffer, 5);
       expect(Fahrtplaner.minutenFuer('e1'), 28);
       final e = TravelService.resolve(eigener());
       expect(e.travelMinutesBefore, 28);
@@ -376,9 +376,43 @@ void main() {
           reason: 'wer die Zahl hinschreibt, hat sein Rechnen schon getan');
     });
 
-    test('ein ausdrückliches „Keine" bekommt auch keine Rüstzeit', () {
+    test('ein ausdrückliches „Keine" bekommt auch keinen Puffer', () {
       Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)});
       expect(TravelService.resolve(eigener(before: 0)).travelMinutesBefore, 0);
+    });
+
+    test('die Vorgabe lässt sich ändern', () {
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)}, puffer: 10);
+      expect(TravelService.resolve(eigener()).travelMinutesBefore, 33);
+    });
+
+    test('keiner heißt wirklich keiner', () {
+      Fahrtplaner.resetForTesting(zeiten: {'e1': gerechnet(23)}, puffer: 0);
+      expect(TravelService.resolve(eigener()).travelMinutesBefore, 23);
+    });
+
+    test('der Termin sticht den Kalender, der Kalender die Vorgabe', () {
+      Fahrtplaner.resetForTesting(
+          zeiten: {'e1': gerechnet(23)},
+          puffer: 5,
+          pufferKalender: {TravelService.ownCalendarId: 10});
+      expect(TravelService.resolve(eigener()).travelMinutesBefore, 33,
+          reason: 'der eigene Kalender sagt zehn');
+
+      Fahrtplaner.resetForTesting(
+          zeiten: {'e1': gerechnet(23)},
+          puffer: 5,
+          pufferKalender: {TravelService.ownCalendarId: 10},
+          pufferTermin: {'e1': 20});
+      expect(TravelService.resolve(eigener()).travelMinutesBefore, 43,
+          reason: 'am Termin steht zwanzig, und das ist das Genaueste');
+    });
+
+    test('ohne alles bleibt es bei fünf', () {
+      Fahrtplaner.resetForTesting();
+      expect(Fahrtplaner.pufferFuer('e1'), 5);
+      expect(Fahrtplaner.pufferAm('e1'), isNull,
+          reason: 'nichts eingestellt ist etwas anderes als fünf');
     });
   });
 
@@ -387,7 +421,7 @@ void main() {
       Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
       final t = TravelService.resolveTodo(besorgung());
       expect(t.travelMinutesBefore, 28,
-          reason: '23 Min Route und 5 Min Rüstzeit');
+          reason: '23 Min Route und 5 Min Puffer');
       expect(t.travelMinutesAfter, 28,
           reason: 'von einer Besorgung kommt man denselben Weg zurück');
     });
@@ -405,8 +439,8 @@ void main() {
       Fahrtplaner.resetForTesting(zeiten: {'t1': gerechnet(23)});
       final t = TravelService.resolveTodo(besorgung(vor: 0));
       expect(t.travelMinutesBefore, 0,
-          reason: 'ein ausdrückliches „Keine" bekommt auch keine '
-              'Rüstzeit');
+          reason: 'ein ausdrückliches „Keine" bekommt auch keinen '
+              'Puffer');
       expect(t.travelMinutesAfter, 28, reason: 'gemeint war nur die Hinfahrt');
     });
 

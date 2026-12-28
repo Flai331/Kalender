@@ -72,7 +72,9 @@ class FahrzeitZeile extends StatelessWidget {
     if (Fahrtplaner.fuer(event.id) != null) {
       final m = Fahrtplaner.mittelFuer(event.id);
       final womit = m == Fortbewegung.auto ? '' : ' (${m.label})';
-      return 'gerechnet$womit, mit ${Fahrtplaner.ruestzeit} Min R\u00fcstzeit';
+      final p = TravelService.pufferFuer(event);
+      final mitPuffer = p == 0 ? '' : ', mit $p Min Puffer';
+      return 'gerechnet$womit$mitPuffer';
     }
     if (!TravelService.ownTimesOf(event).isEmpty) {
       return 'fuer diesen Termin';

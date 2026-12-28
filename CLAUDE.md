@@ -1959,26 +1959,31 @@ Tests: `test/kartenlink_test.dart`, `test/zielsuche_test.dart`,
 Gruppen *Die gerechnete Fahrzeit in der Kette* in `travel_times_test.dart`
 und *Die gerechnete Fahrzeit* in `abfahrt_test.dart`.
 
-## Rüstzeit: fünf Minuten auf jede gerechnete Route
+## Puffer: was auf jede gerechnete Fahrt kommt
 
 Eine Route rechnet von Tür zu Tür, als stünde man schon im Auto. In
 Wirklichkeit zieht man noch die Jacke an, sucht den Schlüssel und parkt am
-Ende ein. `Fahrtplaner.ruestzeit` (5) kommt darum **auf jede gerechnete
-Route, je Seite** dazu.
+Ende ein — Minuten, die sonst jedes Mal fehlen. (Hieß früher „Rüstzeit",
+und zwar fest fünf.)
 
-- Gemerkt wird weiter die reine Route (`Gemerkt.minuten`); die Rechnung
-  steht in `Fahrtplaner.minutenFuer(id)` und `mitRuestzeit(n)`, und
-  `TravelService.resolve`/`resolveTodo` holen die Zahl nur noch von dort
-- Eine **von Hand eingestellte** Zahl bleibt unangetastet: wer sie
-  hinschreibt, hat sein Rechnen schon getan
-- Ein ausdrückliches „Keine" (0) sticht weiter alles — auch die Rüstzeit
-- Beide Formulare nennen die Rechnung offen: „Gerechnet: 28 Min. laut
-  Route (23 + 5 Rüstzeit, Stand 14:03)"; `FahrzeitZeile.herkunft` sagt
-  „gerechnet, mit 5 Min Rüstzeit"
-- Der Wecker rechnet nicht selbst: `DepartureReminderService.plan` bekommt
-  schon aufgelöste Einträge, die Rüstzeit steckt also drin
-
-Tests: `test/travel_times_test.dart`, Gruppe „Rüstzeit".
+- **Vier Ebenen, die genauere gewinnt:** Termin → Serie → Kalender →
+  Vorgabe (`Fahrtplaner.pufferFuer(id, serie:, kalender:)`). Dieselbe
+  Vererbung wie bei den Zeiten selbst, damit man nicht zwei Regeln im Kopf
+  behalten muss. `TravelService.pufferFuer(event)` löst sie für einen
+  Termin auf
+- **Null ist eine Antwort, nichts ist keine:** `pufferAm` gibt null zurück,
+  wenn nichts eingestellt ist — sonst wäre „zurück auf Vorgabe" nicht von
+  „keine Minute" zu unterscheiden. `_setzePuffer` nimmt den Eintrag bei
+  null heraus
+- Er kommt **auf jede Seite** (Anfahrt und Abfahrt), gilt nur für
+  **gerechnete** Routen und nie für eine von Hand eingetragene Zahl: wer
+  sie hinschreibt, hat sein Rechnen schon getan
+- Er steckt **nicht** in der gemerkten Zahl, sondern kommt erst bei
+  `minutenFuer` dazu — eine Änderung wirkt also sofort, ohne neu zu rechnen
+- Eingestellt wird er in den Einstellungen (Vorgabe), je Kalender dort in
+  der Kalenderzeile, im An-/Abfahrt-Dialog (Termin oder Serie, folgt dem
+  Umschalter „Gilt für") und in beiden Formularen
+  (`widgets/puffer_wahl.dart`)
 
 ## Vom Termin losfahren (`services/navi.dart`)
 

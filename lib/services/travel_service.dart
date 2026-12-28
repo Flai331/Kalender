@@ -215,8 +215,8 @@ class TravelService {
     final inherited = inheritedFor(event);
     final eingestellt = _firstOrNull([own.before, inherited.before]);
     final eingestelltZurueck = _firstOrNull([own.after, inherited.after]);
-    // Mit Ruestzeit: die Route kennt den Weg, nicht das Jacke-Anziehen.
-    final gerechnet = Fahrtplaner.minutenFuer(event.id);
+    // Mit Puffer: die Route kennt den Weg, nicht das Jacke-Anziehen.
+    final gerechnet = gerechneteMinuten(event);
     return event.copyWith(
       // Die gerechnete Fahrzeit steht ueber der eingestellten Zahl — sie ist
       // die einzige, die den wirklichen Weg kennt. Ein ausdrueckliches
@@ -233,6 +233,21 @@ class TravelService {
       travelMinutesAfter: _seite(eingestelltZurueck, gerechnet),
     );
   }
+
+  /// Der Puffer, der zu diesem Termin gilt.
+  ///
+  /// Eingestellt werden kann er am Termin, an der Serie, am Kalender oder
+  /// als Vorgabe - dieselben vier Ebenen wie bei den Zeiten selbst, damit
+  /// man nicht zwei Regeln im Kopf behalten muss.
+  static int pufferFuer(CalendarEvent event) => Fahrtplaner.pufferFuer(
+      event.id,
+      serie: seriesKeyOf(event),
+      kalender: calendarIdOf(event));
+
+  /// Die gerechnete Fahrzeit zu diesem Termin, mit seinem Puffer.
+  static int? gerechneteMinuten(CalendarEvent event) =>
+      Fahrtplaner.minutenFuer(event.id,
+          serie: seriesKeyOf(event), kalender: calendarIdOf(event));
 
   static List<CalendarEvent> resolveAll(Iterable<CalendarEvent> events) =>
       events.map(resolve).toList();

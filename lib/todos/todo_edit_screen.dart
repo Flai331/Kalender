@@ -6,6 +6,7 @@ import '../app_colors.dart';
 import '../services/category_service.dart';
 import '../widgets/category_picker.dart';
 import '../widgets/mittel_wahl.dart';
+import '../widgets/puffer_wahl.dart';
 import '../models/todo.dart';
 import '../models/calendar_event.dart';
 import '../services/departure_reminder_service.dart';
@@ -281,6 +282,35 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
     );
   }
 
+  /// Der Puffer fuer dieses eine To-do.
+  Widget _pufferZeile() {
+    final id = widget.todo?.id;
+    if (id == null || _addressCtrl.text.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, left: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Puffer auf die gerechnete Fahrt',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+          const SizedBox(height: 6),
+          PufferWahl(
+            wert: Fahrtplaner.pufferAm(id),
+            erbt: Fahrtplaner.puffer,
+            onWahl: (m) async {
+              await Fahrtplaner.setPufferAm(id, m);
+              if (!mounted) return;
+              setState(() {});
+              unawaited(DepartureReminderService.scheduleAll());
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _gerechneteZeile() {
     final id = widget.todo?.id;
     final g = id == null ? null : Fahrtplaner.fuer(id);
@@ -290,10 +320,11 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
     return Padding(
       padding: const EdgeInsets.only(top: 6, left: 24),
       child: Text(
-        'Gerechnet: ${Fahrtplaner.mitRuestzeit(g.minuten)} Min. '
-        '${g.quelle.kurz} (${g.minuten} + ${Fahrtplaner.ruestzeit} '
-        'Rüstzeit, Stand $uhr) — gilt für An- und Abfahrt, solange '
-        'dort „Auto" steht.',
+        'Gerechnet: ${Fahrtplaner.mitPuffer(g.minuten, id: widget.todo?.id)} '
+        'Min. ${g.quelle.kurz} (${g.minuten} + '
+        '${Fahrtplaner.pufferFuer(widget.todo?.id ?? "")} Puffer, '
+        'Stand $uhr) — gilt für An- und Abfahrt, solange dort '
+        '„Auto" steht.',
         style: const TextStyle(color: AppColors.accent, fontSize: 12),
       ),
     );
@@ -374,6 +405,7 @@ class _TodoEditScreenState extends State<TodoEditScreen> {
             onChanged: (v) => setState(() => _travelBefore = v),
           ),
           _mittelZeile(),
+          _pufferZeile(),
           _gerechneteZeile(),
           const SizedBox(height: 8),
           _TravelTimePicker(

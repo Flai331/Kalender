@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../models/reichweite.dart';
 import '../app_colors.dart';
 import '../widgets/mittel_wahl.dart';
+import '../widgets/puffer_wahl.dart';
 import 'serien_frage.dart';
 import '../services/ics_service.dart';
 import '../services/category_service.dart';
@@ -522,6 +523,45 @@ class _EventEditScreenState extends State<EventEditScreen> {
     );
   }
 
+  /// Der Puffer fuer diesen einen Termin. Erst, wenn es ihn gibt: ohne
+  /// Kennung ist nichts zu merken.
+  Widget _pufferZeile() {
+    final id = widget.event?.id;
+    if (id == null || _addressCtrl.text.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final kalender = TravelService.calendarIdOf(widget.event!);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, left: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Puffer auf die gerechnete Fahrt',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+          const SizedBox(height: 6),
+          PufferWahl(
+            wert: Fahrtplaner.pufferAm(id),
+            erbt: Fahrtplaner.pufferAnKalender(kalender) ?? Fahrtplaner.puffer,
+            erbtVon: Fahrtplaner.pufferAnKalender(kalender) == null
+                ? 'Vorgabe'
+                : 'Kalender',
+            onWahl: (m) async {
+              await Fahrtplaner.setPufferAm(id, m);
+              if (!mounted) return;
+              setState(() {});
+              unawaited(DepartureReminderService.scheduleAll());
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Der Puffer, der zu diesem Termin gilt.
+  int get _puffer => widget.event == null
+      ? Fahrtplaner.puffer
+      : TravelService.pufferFuer(widget.event!);
+
   Widget _gerechneteZeile() {
     final id = widget.event?.id;
     final g = id == null ? null : Fahrtplaner.fuer(id);
@@ -535,10 +575,10 @@ class _EventEditScreenState extends State<EventEditScreen> {
       padding: const EdgeInsets.only(top: 6, left: 24),
       child: Text(
         gilt
-            ? 'Gerechnet: ${Fahrtplaner.mitRuestzeit(g.minuten)} Min. '
-                '${g.quelle.kurz} (${g.minuten} + ${Fahrtplaner.ruestzeit} '
-                'Rüstzeit, Stand $uhr) — gilt statt der Zahl oben.'
-            : 'Gerechnet wären ${Fahrtplaner.mitRuestzeit(g.minuten)} Min. '
+            ? 'Gerechnet: ${g.minuten + _puffer} Min. '
+                '${g.quelle.kurz} (${g.minuten} + $_puffer '
+                'Puffer, Stand $uhr) — gilt statt der Zahl oben.'
+            : 'Gerechnet wären ${g.minuten + _puffer} Min. '
                 '${g.quelle.kurz}, aber hier steht ausdrücklich „Keine".',
         style: TextStyle(
           color: gilt ? AppColors.accent : AppColors.textSecondary,
@@ -845,6 +885,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
               onChanged: (v) => setState(() => _travelBefore = v),
             ),
             _mittelZeile(),
+            _pufferZeile(),
             _gerechneteZeile(),
             const SizedBox(height: 8),
             TravelTimePicker(

@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../models/calendar_event.dart';
 import '../models/travel_times.dart';
+import 'dart:async';
+
 import '../models/fortbewegung.dart';
+import '../services/departure_reminder_service.dart';
+import '../widgets/puffer_wahl.dart';
 import '../services/fahrtplaner.dart';
 import '../services/travel_service.dart';
 import '../widgets/travel_time_picker.dart';
@@ -152,6 +156,58 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
     );
   }
 
+  /// Der Puffer - fuer diesen Termin oder fuer die ganze Serie, je
+  /// nachdem, was oben unter "Gilt fuer" steht.
+  Widget _pufferWahl() {
+    final serie = TravelService.seriesKeyOf(widget.event);
+    final kalender = TravelService.calendarIdOf(widget.event);
+    final anSerie = _scope == _Scope.serie && serie != null;
+    final wert = anSerie
+        ? Fahrtplaner.pufferAnSerie(serie)
+        : Fahrtplaner.pufferAm(widget.event.id);
+    // Was gilt, wenn hier nichts steht: bei der Serie der Kalender, beim
+    // einzelnen Termin die Serie - genau eine Stufe weiter oben.
+    final erbt = anSerie
+        ? (Fahrtplaner.pufferAnKalender(kalender) ?? Fahrtplaner.puffer)
+        : Fahrtplaner.pufferFuer('', serie: serie, kalender: kalender);
+    final erbtVon = anSerie
+        ? (Fahrtplaner.pufferAnKalender(kalender) == null
+            ? 'Vorgabe'
+            : 'Kalender')
+        : (serie != null && Fahrtplaner.pufferAnSerie(serie) != null
+            ? 'Serie'
+            : (Fahrtplaner.pufferAnKalender(kalender) != null
+                ? 'Kalender'
+                : 'Vorgabe'));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 14),
+        const Text('Puffer auf die gerechnete Fahrt',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+        const SizedBox(height: 6),
+        PufferWahl(
+          wert: wert,
+          erbt: erbt,
+          erbtVon: erbtVon,
+          onWahl: (m) async {
+            if (anSerie) {
+              await Fahrtplaner.setPufferAnSerie(serie, m);
+            } else {
+              await Fahrtplaner.setPufferAm(widget.event.id, m);
+            }
+            if (!mounted) return;
+            setState(() {});
+            unawaited(DepartureReminderService.scheduleAll());
+          },
+        ),
+      ],
+    );
+  }
+
+  /// Der Puffer, der zu diesem Termin gilt.
+  int get _puffer => TravelService.pufferFuer(widget.event);
+
   /// Die gerechnete Fahrzeit - und der Knopf, sie jetzt neu zu holen.
   ///
   /// Sie erneuert sich sonst von selbst, aber erst, wenn sie zu alt ist
@@ -174,10 +230,10 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
             child: Text(
               g == null
                   ? 'Noch nichts gerechnet'
-                  : 'Gerechnet: ${Fahrtplaner.mitRuestzeit(g.minuten)} Min. '
+                  : 'Gerechnet: ${g.minuten + _puffer} Min. '
                       '${Fahrtplaner.mittelFuer(widget.event.id).label}, '
                       '${g.quelle.kurz} (${g.minuten} + '
-                      '${Fahrtplaner.ruestzeit} Rüstzeit, Stand $uhr)',
+                      '$_puffer Puffer, Stand $uhr)',
               style: TextStyle(
                   color: g == null ? AppColors.textSecondary : AppColors.accent,
                   fontSize: 11),
@@ -289,6 +345,7 @@ class _TravelOverrideDialogState extends State<TravelOverrideDialog> {
               onChanged: (v) => setState(() => _after = v),
             ),
             _mittelWahl(),
+            _pufferWahl(),
             _gerechnet(),
             const SizedBox(height: 12),
             const Text(

@@ -56,6 +56,12 @@ class Fahrtplaner {
   /// Was an einzelnen Terminen davon abweicht (Kennung -> Name).
   static const String prefMittelJe = 'fahrzeit_mittel_je';
 
+  /// Der Puffer: die Vorgabe und was davon abweicht.
+  static const String prefPuffer = 'fahrzeit_puffer';
+  static const String prefPufferTermin = 'fahrzeit_puffer_termin';
+  static const String prefPufferSerie = 'fahrzeit_puffer_serie';
+  static const String prefPufferKalender = 'fahrzeit_puffer_kalender';
+
   /// Wie weit voraus gerechnet wird.
   ///
   /// Kuerzer als der Horizont des Weckers (7 Tage): eine Fahrzeit fuer
@@ -103,6 +109,10 @@ class Fahrtplaner {
     _orte = _orteAus(prefs.getString(prefOrte));
     _mittel = Fortbewegung.aus(prefs.getString(prefMittel));
     _mittelJe = _mittelAus(prefs.getString(prefMittelJe));
+    _puffer = prefs.getInt(prefPuffer) ?? pufferVorgabe;
+    _pufferTermin = _zahlenAus(prefs.getString(prefPufferTermin));
+    _pufferSerie = _zahlenAus(prefs.getString(prefPufferSerie));
+    _pufferKalender = _zahlenAus(prefs.getString(prefPufferKalender));
     _geladen = true;
     revision.value++;
   }
@@ -113,11 +123,19 @@ class Fahrtplaner {
     Map<String, Ziel>? orte,
     Fortbewegung mittel = Fortbewegung.auto,
     Map<String, Fortbewegung>? mittelJe,
+    int puffer = pufferVorgabe,
+    Map<String, int>? pufferTermin,
+    Map<String, int>? pufferSerie,
+    Map<String, int>? pufferKalender,
   }) {
     _zeiten = zeiten ?? {};
     _orte = orte ?? {};
     _mittel = mittel;
     _mittelJe = mittelJe ?? {};
+    _puffer = puffer;
+    _pufferTermin = pufferTermin ?? {};
+    _pufferSerie = pufferSerie ?? {};
+    _pufferKalender = pufferKalender ?? {};
     _geladen = true;
     rechnenWeg = null;
     standortWeg = null;
@@ -161,23 +179,86 @@ class Fahrtplaner {
     await _sichern();
   }
 
-  /// Ruestzeit: was zu jeder **gerechneten** Route dazukommt, je Seite.
+  // ── Puffer ──────────────────────────────────────
+
+  /// Was zu jeder **gerechneten** Route dazukommt, je Seite.
   ///
   /// Eine Route rechnet die Fahrt von Tuer zu Tuer, als stuende man schon
   /// im Auto. In Wirklichkeit zieht man noch die Jacke an, sucht den
-  /// Schluessel und parkt am Ende ein - fuenf Minuten, die sonst jedes Mal
+  /// Schluessel und parkt am Ende ein - Minuten, die sonst jedes Mal
   /// fehlen. Eine von Hand eingestellte Zahl bleibt unangetastet: wer sie
   /// hinschreibt, hat sein Rechnen schon getan.
-  static const int ruestzeit = 5;
+  ///
+  /// Einstellbar auf vier Ebenen, die genauere gewinnt - wie bei den
+  /// An- und Abfahrtszeiten selbst (siehe [TravelService]):
+  /// der Termin, die Serie, der Kalender, sonst die Vorgabe.
+  static const int pufferVorgabe = 5;
 
-  /// Eine gerechnete Fahrzeit mit Ruestzeit.
-  static int mitRuestzeit(int minuten) => minuten + ruestzeit;
+  static int _puffer = pufferVorgabe;
+  static Map<String, int> _pufferTermin = {};
+  static Map<String, int> _pufferSerie = {};
+  static Map<String, int> _pufferKalender = {};
 
-  /// Die gerechnete Fahrzeit zu einer Kennung, mit Ruestzeit - die Zahl,
-  /// mit der wirklich geplant wird. Null, wenn nichts gerechnet wurde.
-  static int? minutenFuer(String id) {
+  /// Die Vorgabe, wenn nirgends etwas Genaueres steht.
+  static int get puffer => _puffer;
+
+  /// Was ausdruecklich eingestellt ist - null heisst: erbt von weiter oben.
+  static int? pufferAm(String id) => _pufferTermin[id];
+  static int? pufferAnSerie(String key) => _pufferSerie[key];
+  static int? pufferAnKalender(String id) => _pufferKalender[id];
+
+  /// Der Puffer, der hier wirklich gilt.
+  static int pufferFuer(String id, {String? serie, String? kalender}) =>
+      _pufferTermin[id] ??
+      (serie == null ? null : _pufferSerie[serie]) ??
+      (kalender == null ? null : _pufferKalender[kalender]) ??
+      _puffer;
+
+  static Future<void> setPuffer(int minuten) async {
+    _puffer = minuten < 0 ? 0 : minuten;
+    await _sichern();
+  }
+
+  static Future<void> setPufferAm(String id, int? minuten) async {
+    _setzePuffer(_pufferTermin, id, minuten);
+    await _sichern();
+  }
+
+  static Future<void> setPufferAnSerie(String key, int? minuten) async {
+    _setzePuffer(_pufferSerie, key, minuten);
+    await _sichern();
+  }
+
+  static Future<void> setPufferAnKalender(String id, int? minuten) async {
+    _setzePuffer(_pufferKalender, id, minuten);
+    await _sichern();
+  }
+
+  /// Null nimmt den Eintrag heraus, statt eine Null zu merken: sonst waere
+  /// "zurueck auf Vorgabe" nicht von "null Minuten" zu unterscheiden.
+  static void _setzePuffer(Map<String, int> wohin, String key, int? minuten) {
+    if (minuten == null) {
+      wohin.remove(key);
+    } else {
+      wohin[key] = minuten < 0 ? 0 : minuten;
+    }
+  }
+
+  /// Eine gerechnete Fahrzeit mit Puffer.
+  static int mitPuffer(int minuten,
+          {String? id, String? serie, String? kalender}) =>
+      minuten +
+      (id == null
+          ? _puffer
+          : pufferFuer(id, serie: serie, kalender: kalender));
+
+  /// Die gerechnete Fahrzeit zu einer Kennung, mit Puffer - die Zahl, mit
+  /// der wirklich geplant wird. Null, wenn nichts gerechnet wurde.
+  static int? minutenFuer(String id, {String? serie, String? kalender}) {
     final g = _zeiten[id];
-    return g == null ? null : mitRuestzeit(g.minuten);
+    return g == null
+        ? null
+        : g.minuten + pufferFuer(id, serie: serie, kalender: kalender);
   }
 
   /// Vergisst, was zu einer Kennung gemerkt ist - fuer "neu rechnen" an
@@ -276,6 +357,18 @@ class Fahrtplaner {
     await _sichern();
   }
 
+  /// Eine Karte Kennung -> Minuten aus dem Gespeicherten. Unlesbares
+  /// bleibt leer: ein kaputter Eintrag soll nicht den Start verhindern.
+  static Map<String, int> _zahlenAus(String? roh) {
+    if (roh == null || roh.isEmpty) return {};
+    try {
+      final karte = jsonDecode(roh) as Map<String, dynamic>;
+      return karte.map((k, v) => MapEntry(k, (v as num).toInt()));
+    } catch (_) {
+      return {};
+    }
+  }
+
   static Future<void> _sichern() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
@@ -287,6 +380,10 @@ class Fahrtplaner {
     await prefs.setString(prefMittel, _mittel.name);
     await prefs.setString(prefMittelJe,
         jsonEncode(_mittelJe.map((k, v) => MapEntry(k, v.name))));
+    await prefs.setInt(prefPuffer, _puffer);
+    await prefs.setString(prefPufferTermin, jsonEncode(_pufferTermin));
+    await prefs.setString(prefPufferSerie, jsonEncode(_pufferSerie));
+    await prefs.setString(prefPufferKalender, jsonEncode(_pufferKalender));
     revision.value++;
   }
 
