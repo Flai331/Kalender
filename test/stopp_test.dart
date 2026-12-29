@@ -129,7 +129,7 @@ void main() {
   group('Wann neu gerechnet werden muss', () {
     test('ein neuer Stopp macht die gemerkte Zahl ungültig', () async {
       Fahrtplaner.resetForTesting(zeiten: {'e1': gemerkt(23)});
-      final fahrt = (id: 'e1', adresse: 'Eishalle', start: jetzt);
+      final fahrt = (id: 'e1', adresse: 'Eishalle', start: jetzt, ende: jetzt);
       expect(
           Fahrtplaner.giltNoch(Fahrtplaner.fuer('e1'),
               fahrt: fahrt, standort: hier, now: jetzt),
@@ -151,7 +151,7 @@ void main() {
       await StoppService.setzen('e1', [stopp('tanken', minuten: 20)]);
       expect(
           Fahrtplaner.giltNoch(Fahrtplaner.fuer('e1'),
-              fahrt: (id: 'e1', adresse: 'Eishalle', start: jetzt),
+              fahrt: (id: 'e1', adresse: 'Eishalle', start: jetzt, ende: jetzt),
               standort: hier,
               now: jetzt),
           isTrue,

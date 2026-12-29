@@ -16,7 +16,14 @@ import 'stopp_service.dart';
 import 'zielsuche.dart';
 
 /// Eine Fahrt, die bevorsteht: wohin, und wann es dort losgeht.
-typedef Fahrtziel = ({String id, String adresse, DateTime start});
+typedef Fahrtziel = ({
+  String id,
+  String adresse,
+  DateTime start,
+
+  /// Wann es dort zu Ende ist - fuer die Verkehrslage auf dem Rueckweg.
+  DateTime ende,
+});
 
 /// Eine gemerkte Fahrzeit — mit allem, was noetig ist, um zu entscheiden,
 /// ob sie noch gilt.
@@ -528,28 +535,29 @@ class Fahrtplaner {
   }) {
     final out = <Fahrtziel>[];
 
-    void nimm(String id, String? adresse, DateTime start) {
+    void nimm(String id, String? adresse, DateTime start, DateTime ende) {
       final ziel = adresse?.trim() ?? '';
       if (ziel.isEmpty) return;
       // Wie weit vorausgeschaut wird, haengt am Mittel - darum je Fahrt.
       final grenze = now.add(sicht ?? sichtFuer(id));
       if (!start.isAfter(now) || start.isAfter(grenze)) return;
-      out.add((id: id, adresse: ziel, start: start));
+      out.add((id: id, adresse: ziel, start: start, ende: ende));
     }
 
     for (final e in events) {
       if (e.isAllDay || e.infoOnly) continue;
       if (e.status == EventStatus.done) continue;
-      nimm(e.id, e.address, e.startTime);
+      nimm(e.id, e.address, e.startTime, e.endTime);
     }
     for (final t in todos) {
       if (t.status == TodoStatus.done || t.isCompleted) continue;
       final tag = t.scheduledDate;
       final std = t.scheduledStartHour;
       if (tag == null || std == null) continue;
-      nimm(t.id, t.address,
-          DateTime(tag.year, tag.month, tag.day, std,
-              t.scheduledStartMinute ?? 0));
+      final anfang = DateTime(tag.year, tag.month, tag.day, std,
+          t.scheduledStartMinute ?? 0);
+      nimm(t.id, t.address, anfang,
+          anfang.add(Duration(minutes: t.estimatedMinutes)));
     }
 
     // Das Naechste zuerst: wenn die Zahl gedeckelt ist, soll sie dort
@@ -623,7 +631,9 @@ class Fahrtplaner {
         final stopps = StoppService.fuer(fahrt.id);
         final hin = await _punkte(Stopp.aufWeg(stopps, hin: true));
         final fahrzeit = await (rechnenWeg ?? _rechnen)(
-            standort, ziel.punkt, fahrt.start, mittel, hin);
+            standort, ziel.punkt, abfahrt(fahrt, standort, ziel.punkt,
+                mittel, now),
+            mittel, hin);
         gerechnet++;
 
         // Der Rueckweg nur, wenn er ein anderer ist - sonst waere es eine
@@ -633,7 +643,7 @@ class Fahrtplaner {
           final zurueckPunkte = await _punkte(
               Stopp.aufWeg(stopps, hin: false));
           final rueck = await (rechnenWeg ?? _rechnen)(
-              ziel.punkt, standort, null, mittel, zurueckPunkte);
+              ziel.punkt, standort, fahrt.ende, mittel, zurueckPunkte);
           zurueck = rueck.minuten;
           gerechnet++;
         }
@@ -660,6 +670,24 @@ class Fahrtplaner {
       FeedbackService.log('Fahrzeiten nicht aufgefrischt: ${e.runtimeType}');
       return null;
     }
+  }
+
+  /// Wann man zu dieser Fahrt wohl losfaehrt.
+  ///
+  /// Die Verkehrslage wird fuer eine Uhrzeit abgefragt, und die richtige
+  /// ist die der **Abfahrt**, nicht die des Termins: zu einem Termin um
+  /// 18:00 faehrt man bei einer Dreiviertelstunde Weg um 17:15 los, und um
+  /// 17:15 steht der Verkehr anders als um 18:00.
+  ///
+  /// Wie lange der Weg dauert, weiss man vorher nicht - darum die
+  /// Luftlinien-Schaetzung, die ohne Netz auskommt. Sie liegt daneben,
+  /// aber um Minuten, nicht um eine Stunde. Schon vorbei heisst: jetzt.
+  @visibleForTesting
+  static DateTime abfahrt(Fahrtziel fahrt, GeoPoint von, GeoPoint nach,
+      Fortbewegung mittel, DateTime now) {
+    final grob = FahrtService.geschaetzt(von, nach, mittel).minuten;
+    final los = fahrt.start.subtract(Duration(minutes: grob));
+    return los.isBefore(now) ? now : los;
   }
 
   static Future<Fahrzeit> _rechnen(GeoPoint von, GeoPoint nach, DateTime? ab,

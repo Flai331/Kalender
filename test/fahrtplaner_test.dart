@@ -47,7 +47,8 @@ void main() {
     String adresse = 'Rathausmarkt 1',
     DateTime? start,
   }) =>
-      (id: id, adresse: adresse, start: start ?? jetzt.add(_std(2)));
+      (id: id, adresse: adresse, start: start ?? jetzt.add(_std(2)),
+          ende: (start ?? jetzt.add(_std(2))).add(_std(1)));
 
   CalendarEvent termin({
     String id = 'e1',

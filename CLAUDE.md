@@ -1881,6 +1881,27 @@ Schlüssel läuft alles weiter, nur eben ohne Stau.
 `FahrtService` protokolliert **nie** Koordinaten — nur Statuscode und
 Fehlertyp. Sonst stünde die Wohnadresse im Fehlerbericht.
 
+### Für welche Uhrzeit die Verkehrslage gilt
+
+Google rechnet zu einer Uhrzeit, die mitgeschickt wird (`departureTime`,
+nur bei DRIVE — für Fuß und Rad weist Google die Einstellung sogar
+zurück).
+
+- **Hinweg: die Abfahrt, nicht der Termin** (`Fahrtplaner.abfahrt`). Zu
+  einem Termin um 18:00 fährt man bei einer Dreiviertelstunde Weg um 17:15
+  los, und um 17:15 steht der Verkehr anders als um 18:00. Wie lange der
+  Weg dauert, weiß man vorher nicht — darum die Luftlinien-Schätzung, die
+  ohne Netz auskommt: sie liegt daneben, aber um Minuten, nicht um eine
+  Stunde. Liegt die Abfahrt schon in der Vergangenheit, wird **jetzt**
+  gefragt; eine Uhrzeit von gestern beantwortet Google nicht
+- **Rückweg: das Terminende** (`Fahrtziel.ende`). Vorher ging er ganz ohne
+  Uhrzeit raus, und damit nach der Lage von jetzt — bei einem Termin, der
+  abends endet, der falsche Tagesabschnitt
+- Beides kostet **keine zusätzliche Anfrage**: es ist dieselbe Route, nur
+  mit der richtigen Uhrzeit daran
+
+Tests: `test/verkehrszeit_test.dart` (5).
+
 ### Wann wirklich gerechnet wird (`Fahrtplaner`)
 
 `scheduleAll()` läuft nach **jeder** Änderung, auch beim Verschieben eines
