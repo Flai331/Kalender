@@ -1249,6 +1249,34 @@ Tests: `test/nachholen_test.dart` (rein gerechnet, ohne Bildschirm und ohne
 Datenbank), `test/carry_over_test.dart` (welche To-dos überhaupt eingesammelt
 werden).
 
+## Am Rand ziehen: Anfang und Ende einzeln (`week/zeit_griffe.dart`)
+
+Lange drücken verschiebt den ganzen Block — das bleibt. **Nach dem
+Loslassen** stehen für `ZeitGriffe.sichtbar` (6 Sekunden) zwei Griffe
+bereit: oben der Anfang, unten das Ende.
+
+- **Warum nicht dauerhaft:** ein Block ist oft nur ein paar Pixel hoch. Ein
+  ständiger Griff darauf fräße die Fläche zum Antippen, und beim Rollen
+  durch den Tag käme man ihm fortwährend in die Quere
+- **Raster: fest 5 Minuten** (`griffRaster`), **nicht** die Leiter vom
+  Verschieben (30 → 15 → 5 → 1, je länger man hält). Dort wandert der
+  Finger ohnehin; am Griff zieht man kurz und genau
+- **Kürzer als 5 Minuten wird nichts** (`griffMindestens`); die Uhrzeit
+  unter dem Finger steht währenddessen am Griff
+- **Der Block wird schon beim Ziehen so gezeichnet, wie er danach liegt**
+  (`_mitGriff`) — sonst zieht man blind
+- **Angeschnittene Blöcke bekommen keine Griffe:** läuft ein Termin über
+  Mitternacht, wäre der sichtbare Rand nicht sein Anfang oder Ende
+- **Eingeplante To-dos auch** (`onTodoZiehen`): dort ändert sich der Anfang
+  und `estimatedMinutes`
+- **Gespeichert wird wie beim Verschieben** (`_onEventZiehen`): ein Termin
+  aus einem Abo wird dabei übernommen, denn in ein webcal schreibt
+  niemand zurück
+- Die Uhr wird angehalten, solange ein Finger am Griff liegt, und läuft
+  danach neu; verschwindet die Spalte, verschwinden auch die Griffe
+
+Tests: `test/zeit_griffe_test.dart` (9).
+
 ## Einfüge-Vorschau beim Ziehen (`week/week_day_column.dart`)
 
 Während ein To-do oder ein Termin über dem Raster hängt, steht dort ein

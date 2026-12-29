@@ -900,6 +900,34 @@ class WeekScreenState extends State<WeekScreen>
     unawaited(DepartureReminderService.scheduleAll());
   }
 
+  /// Am Rand gezogen: der Termin faengt frueher an oder hoert spaeter auf.
+  ///
+  /// Derselbe Weg wie beim Verschieben - ein Termin aus einem Abo wird
+  /// dabei uebernommen, denn in ein webcal schreibt niemand zurueck.
+  Future<void> _onEventZiehen(
+      CalendarEvent event, DateTime anfang, DateTime ende) async {
+    if (event.source == 'ics') {
+      await _adoptIcsEvent(
+          event, (e) => e.copyWith(startTime: anfang, endTime: ende));
+      return;
+    }
+    await LocalService.saveEvent(
+        event.copyWith(startTime: anfang, endTime: ende));
+    unawaited(DepartureReminderService.scheduleAll());
+  }
+
+  /// Dasselbe am eingeplanten To-do: Anfang und geschaetzte Dauer.
+  Future<void> _onTodoZiehen(Todo todo, DateTime anfang, int minuten) async {
+    final tag = todo.scheduledDate ?? anfang;
+    await LocalService.saveTodo(todo.copyWith(
+      scheduledDate: DateTime(tag.year, tag.month, tag.day),
+      scheduledStartHour: anfang.hour,
+      scheduledStartMinute: anfang.minute,
+      estimatedMinutes: minuten,
+    ));
+    unawaited(DepartureReminderService.scheduleAll());
+  }
+
   Future<void> _onEventDrop(
       CalendarEvent event, DateTime day, int hour, int minute) async {
     final duration = event.endTime.difference(event.startTime);
@@ -2220,6 +2248,8 @@ class WeekScreenState extends State<WeekScreen>
                                           onTodoDroppedOnEvent: _onTodoDroppedOnEvent,
                                           tippModus: _inDerHand != null,
                                           onLeerTipp: _ausDerHand,
+                                          onEventZiehen: _onEventZiehen,
+                                          onTodoZiehen: _onTodoZiehen,
                                           onNeuerTermin: _neuerTerminBei,
                                           sonne: _sonne(day),
                                           wochenStart: _weekStart,
@@ -2347,6 +2377,8 @@ class WeekScreenState extends State<WeekScreen>
                                         onTodoDroppedOnEvent: _onTodoDroppedOnEvent,
                                         tippModus: _inDerHand != null,
                                         onLeerTipp: _ausDerHand,
+                                        onEventZiehen: _onEventZiehen,
+                                        onTodoZiehen: _onTodoZiehen,
                                         onNeuerTermin: _neuerTerminBei,
                                         sonne: _sonne(_selectedDay),
                                       ),

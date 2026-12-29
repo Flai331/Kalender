@@ -7,6 +7,7 @@ import '../models/todo.dart';
 import '../models/calendar_event.dart';
 import 'event_block.dart';
 import 'sonnen_schicht.dart';
+import 'zeit_griffe.dart';
 
 // ── Overlap-Layout ────────────────────────────────────────────────────────────
 
@@ -180,6 +181,13 @@ class WeekDayColumn extends StatefulWidget {
   /// Wohin das To-do aus der Hand soll.
   final void Function(DateTime day, int hour, int minute)? onLeerTipp;
 
+  /// Am Rand gezogen: der Termin faengt frueher an oder hoert spaeter auf.
+  final void Function(CalendarEvent event, DateTime anfang, DateTime ende)?
+      onEventZiehen;
+
+  /// Dasselbe am eingeplanten To-do: Anfang und Dauer.
+  final void Function(Todo todo, DateTime anfang, int minuten)? onTodoZiehen;
+
   const WeekDayColumn({
     super.key,
     required this.day,
@@ -199,6 +207,8 @@ class WeekDayColumn extends StatefulWidget {
     this.showHeader = true,
     this.tippModus = false,
     this.onNeuerTermin,
+    this.onEventZiehen,
+    this.onTodoZiehen,
     this.sonne,
     this.wochenStart,
     this.tageSichtbar = 1,
@@ -251,7 +261,7 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
     _stillTimer = Timer(const Duration(milliseconds: 600), SnapState.resume);
   }
 
-  void _onDragEnd() {
+  void _onDragEnd({String? griffFuer}) {
     _stillTimer?.cancel();
     _stillTimer = null;
     _acceptTimer?.cancel();
@@ -260,6 +270,129 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
     _letzterZugPunkt = null;
     _vorschauWeg();
     SnapState.stop();
+    // Losgelassen: fuer ein paar Sekunden stehen die Griffe bereit, mit
+    // denen sich Anfang und Ende einzeln verziehen lassen.
+    if (griffFuer != null) ZeitGriffe.zeigen(griffFuer);
+  }
+
+  // ── Am Rand ziehen ───────────────────────────────────────────────
+
+  /// Welcher Block gerade am Griff haengt, an welchem Ende, und um wie
+  /// viele Minuten er dabei schon verzogen ist.
+  String? _griffId;
+  bool _griffOben = false;
+  int _griffMinuten = 0;
+  double _griffWeg = 0;
+
+  /// Das Raster am Griff: fest, nicht die Leiter vom Verschieben.
+  ///
+  /// Beim Verschieben wird das Raster feiner, je laenger man haelt - das
+  /// geht dort, weil der Finger ohnehin unterwegs ist. Am Griff zieht man
+  /// kurz und genau; ein wanderndes Raster waere da nur im Weg.
+  static const int griffRaster = 5;
+
+  /// Wie kurz ein Block werden darf.
+  static const int griffMindestens = 5;
+
+  /// Anfang und Ende, wie sie waehrend des Zuges aussehen.
+  (DateTime, DateTime) _mitGriff(String id, DateTime anfang, DateTime ende) {
+    if (_griffId != id || _griffMinuten == 0) return (anfang, ende);
+    if (_griffOben) {
+      final neu = anfang.add(Duration(minutes: _griffMinuten));
+      final grenze = ende.subtract(const Duration(minutes: griffMindestens));
+      return (neu.isAfter(grenze) ? grenze : neu, ende);
+    }
+    final neu = ende.add(Duration(minutes: _griffMinuten));
+    final grenze = anfang.add(const Duration(minutes: griffMindestens));
+    return (anfang, neu.isBefore(grenze) ? grenze : neu);
+  }
+
+  void _griffBeginnt(String id, bool oben) {
+    ZeitGriffe.festhalten();
+    setState(() {
+      _griffId = id;
+      _griffOben = oben;
+      _griffMinuten = 0;
+      _griffWeg = 0;
+    });
+  }
+
+  void _griffZieht(double dy) {
+    _griffWeg += dy;
+    final minuten =
+        (_griffWeg / _minuteHeight / griffRaster).round() * griffRaster;
+    if (minuten == _griffMinuten) return;
+    setState(() => _griffMinuten = minuten);
+  }
+
+  void _griffEndet() {
+    _griffId = null;
+    _griffMinuten = 0;
+    _griffWeg = 0;
+    ZeitGriffe.weiterlaufen();
+    if (mounted) setState(() {});
+  }
+
+  /// Legt die Griffe ueber einen Block - aber nur, solange sie dran sind.
+  Widget _mitGriffen({
+    required String id,
+    required DateTime anfang,
+    required DateTime ende,
+    required bool erlaubt,
+    required void Function(DateTime anfang, DateTime ende) fertig,
+    required Widget child,
+  }) {
+    if (!erlaubt) return child;
+    return ValueListenableBuilder<String?>(
+      valueListenable: ZeitGriffe.aktiv,
+      builder: (ctx, dran, _) {
+        if (dran != id) return child;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(child: child),
+            ..._griffe(id, anfang, ende, fertig: fertig),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Die zwei Balken ueber einem Block.
+  List<Widget> _griffe(String id, DateTime anfang, DateTime ende,
+      {required void Function(DateTime anfang, DateTime ende) fertig}) {
+    final zieht = _griffId == id;
+    String uhr(DateTime t) =>
+        '${t.hour.toString().padLeft(2, '0')}:'
+        '${t.minute.toString().padLeft(2, '0')}';
+    Widget balken(bool oben) => Positioned(
+          top: oben ? 0 : null,
+          bottom: oben ? null : 0,
+          left: 0,
+          right: 0,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragStart: (_) => _griffBeginnt(id, oben),
+            onVerticalDragUpdate: (d) => _griffZieht(d.delta.dy),
+            onVerticalDragEnd: (_) {
+              final (a, e) = _mitGriff(id, anfang, ende);
+              _griffEndet();
+              if (a != anfang || e != ende) fertig(a, e);
+            },
+            onVerticalDragCancel: _griffEndet,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!oben && zieht && !_griffOben)
+                  GriffZeit(text: uhr(_mitGriff(id, anfang, ende).$2)),
+                Griff(oben: oben, zieht: zieht && _griffOben == oben),
+                if (oben && zieht && _griffOben)
+                  GriffZeit(text: uhr(_mitGriff(id, anfang, ende).$1)),
+              ],
+            ),
+          ),
+        );
+    return [balken(true), balken(false)];
   }
 
   @override
@@ -280,6 +413,9 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
     // Wird die Spalte mitten im Druck weggeraeumt, bleibt sonst eine
     // Vorschau stehen, die niemandem mehr gehoert.
     if (_haelt) Haltestelle.weg();
+    // Die Griffe gehoeren zu dieser Spalte: ist sie weg, sind sie es
+    // auch - sonst liefe ihre Uhr ins Leere.
+    ZeitGriffe.weg();
     SnapState.snapNotifier.removeListener(_rasterGeaendert);
     SnapState.nachzugNotifier.removeListener(_rasterGeaendert);
     _stillTimer?.cancel();
@@ -877,9 +1013,13 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
       ...widget.events.where((e) => !e.infoOnly),
     ];
     for (final event in nachTiefe) {
-      final isContinuation = event.startTime.isBefore(dayStart);
-      final clippedStart = isContinuation ? dayStart : event.startTime;
-      final clippedEnd = event.endTime.isAfter(dayEnd) ? dayEnd : event.endTime;
+      // Haengt der Block gerade am Griff, wird er schon beim Ziehen so
+      // gezeichnet, wie er danach liegt - sonst zieht man blind.
+      final (anfang, ende) =
+          _mitGriff(event.id, event.startTime, event.endTime);
+      final isContinuation = anfang.isBefore(dayStart);
+      final clippedStart = isContinuation ? dayStart : anfang;
+      final clippedEnd = ende.isAfter(dayEnd) ? dayEnd : ende;
       final startMinutes = (clippedStart.hour - widget.startHour) * 60 + clippedStart.minute;
       final top = startMinutes * _minuteHeight;
       final visibleMinutes = clippedEnd.difference(clippedStart).inMinutes;
@@ -907,8 +1047,9 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
           child: LongPressDraggable<CalendarEvent>(
             data: event,
             onDragStarted: SnapState.begin,
-            onDraggableCanceled: (velocity, offset) => _onDragEnd(),
-            onDragCompleted: _onDragEnd,
+            onDraggableCanceled: (velocity, offset) =>
+                _onDragEnd(griffFuer: event.id),
+            onDragCompleted: () => _onDragEnd(griffFuer: event.id),
             feedback: _ziehVorschau(event, durationMinutes),
             childWhenDragging: const SizedBox.shrink(),
             child: EventBlock(
@@ -937,7 +1078,18 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
         left: colLeft,
         width: colWidth,
         height: height,
-        child: DragTarget<Todo>(
+        child: _mitGriffen(
+          id: event.id,
+          anfang: anfang,
+          ende: ende,
+          // Ein Termin, der ueber Mitternacht laeuft, wird hier nur
+          // angeschnitten gezeigt: an einem solchen Rand zu ziehen hiesse,
+          // am falschen Ende zu ziehen.
+          erlaubt: widget.onEventZiehen != null &&
+              !isContinuation &&
+              !ende.isAfter(dayEnd),
+          fertig: (a, e) => widget.onEventZiehen?.call(event, a, e),
+          child: DragTarget<Todo>(
           onWillAcceptWithDetails: (_) => widget.onTodoDroppedOnEvent != null,
           onAcceptWithDetails: (details) {
             widget.onTodoDroppedOnEvent?.call(details.data, event);
@@ -947,8 +1099,9 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
             return LongPressDraggable<CalendarEvent>(
               data: event,
               onDragStarted: SnapState.begin,
-              onDraggableCanceled: (velocity, offset) => _onDragEnd(),
-              onDragCompleted: _onDragEnd,
+              onDraggableCanceled: (velocity, offset) =>
+                  _onDragEnd(griffFuer: event.id),
+              onDragCompleted: () => _onDragEnd(griffFuer: event.id),
               feedback: _ziehVorschau(event, durationMinutes),
               childWhenDragging: const SizedBox.shrink(),
               child: EventBlock(
@@ -959,6 +1112,7 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
               ),
             );
           },
+        ),
         ),
       ));
 
@@ -988,9 +1142,11 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
         todo.scheduledStartHour!,
         todo.scheduledStartMinute ?? 0,
       );
-      final todoEnd = todoStart.add(Duration(minutes: todo.estimatedMinutes));
-      final isContinuation = todoStart.isBefore(dayStart);
-      final clippedStart = isContinuation ? dayStart : todoStart;
+      final (anfang, ende) = _mitGriff(todo.id, todoStart,
+          todoStart.add(Duration(minutes: todo.estimatedMinutes)));
+      final todoEnd = ende;
+      final isContinuation = anfang.isBefore(dayStart);
+      final clippedStart = isContinuation ? dayStart : anfang;
       final clippedEnd = todoEnd.isAfter(dayEnd) ? dayEnd : todoEnd;
       final startMinutes = (clippedStart.hour - widget.startHour) * 60 + clippedStart.minute;
       final top = startMinutes * _minuteHeight;
@@ -1018,11 +1174,21 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
         left: colLeft,
         width: colWidth,
         height: height,
-        child: LongPressDraggable<Todo>(
+        child: _mitGriffen(
+          id: todo.id,
+          anfang: anfang,
+          ende: ende,
+          erlaubt: widget.onTodoZiehen != null &&
+              !isContinuation &&
+              !todoEnd.isAfter(dayEnd),
+          fertig: (a, e) =>
+              widget.onTodoZiehen?.call(todo, a, e.difference(a).inMinutes),
+          child: LongPressDraggable<Todo>(
           data: todo,
           onDragStarted: SnapState.begin,
-          onDraggableCanceled: (velocity, offset) => _onDragEnd(),
-          onDragCompleted: _onDragEnd,
+          onDraggableCanceled: (velocity, offset) =>
+              _onDragEnd(griffFuer: todo.id),
+          onDragCompleted: () => _onDragEnd(griffFuer: todo.id),
           feedback: ValueListenableBuilder<int>(
             valueListenable: SnapState.snapNotifier,
             builder: (ctx, snap, _) {
@@ -1073,6 +1239,7 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
             onToggleDone: () => widget.onTodoToggleDone(todo),
             heightPerMinute: _minuteHeight,
           ),
+        ),
         ),
       ));
 
