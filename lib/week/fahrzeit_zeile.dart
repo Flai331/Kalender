@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../models/calendar_event.dart';
 import '../models/fortbewegung.dart';
+import '../models/todo.dart';
 import '../services/fahrtplaner.dart';
 import '../services/travel_service.dart';
 
@@ -124,6 +125,127 @@ class FahrzeitZeile extends StatelessWidget {
           Expanded(
             child: Text(
               text(event, kalenderName: kalenderName),
+              style: const TextStyle(
+                  color: AppColors.textSecondary, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// Dieselbe Auskunft fuer ein To-do.
+///
+/// Ein geplantes To-do mit Adresse wird genauso gerechnet wie ein Termin:
+/// es steht in derselben Liste, der Wecker zum Losfahren kennt es, und in
+/// der Woche bekommt es denselben grauen Fahrtbalken. Im Blatt stand davon
+/// bisher nichts - dort las man nur "12:45 - 13:00", und wann man dafuer
+/// los muss, blieb die eine Zahl, die niemand sah.
+///
+/// Darum hier dasselbe Bild wie beim Termin. Geteilt wird der Wortlaut,
+/// nicht die Herkunft: ein To-do haengt an keiner Serie und an keinem
+/// fremden Kalender, es hat nur sich selbst und die Vorgabe.
+class FahrzeitZeileTodo extends StatelessWidget {
+  final Todo todo;
+
+  const FahrzeitZeileTodo({super.key, required this.todo});
+
+  /// Wann das To-do anfaengt - null, solange es keinen Platz im Tag hat.
+  static DateTime? beginn(Todo t) {
+    final tag = t.scheduledDate;
+    final std = t.scheduledStartHour;
+    if (tag == null || std == null) return null;
+    return DateTime(
+        tag.year, tag.month, tag.day, std, t.scheduledStartMinute ?? 0);
+  }
+
+  /// Losfahren, Zeitraum, Rueckkunft - wie bei [FahrzeitZeile.zeitLabel].
+  ///
+  /// Die Dauer bleibt in der mittleren Zeile stehen: sie stand dort schon,
+  /// bevor es die beiden anderen gab, und beantwortet eine andere Frage
+  /// ("wie lange brauche ich") als die Uhrzeiten darum herum.
+  static String zeitLabel(Todo roh, {bool mitDatum = false}) {
+    final t = TravelService.resolveTodo(roh);
+    final start = beginn(t);
+    if (start == null) return '${t.estimatedMinutes} Min geplant';
+    String f(DateTime d) =>
+        mitDatum ? FahrzeitZeile._tagUhr(d) : FahrzeitZeile._uhr(d);
+    final ende = start.add(Duration(minutes: t.estimatedMinutes));
+    final vor = t.travelMinutesBefore;
+    final nach = t.travelMinutesAfter;
+    return [
+      if (vor > 0) '\u{1F697} Losfahren: ${f(start.subtract(
+          Duration(minutes: vor)))}',
+      '${f(start)} \u2013 ${f(ende)}  \u00b7  ${t.estimatedMinutes} Min',
+      if (nach > 0) '\u{1F3E0} R\u00fcckkunft: ${f(ende.add(
+          Duration(minutes: nach)))}',
+    ].join('\n');
+  }
+
+  /// Steht die Fahrzeit nur noch nicht fest? Siehe [FahrzeitZeile.abWann].
+  static DateTime? abWann(Todo t, DateTime jetzt) {
+    if ((t.address ?? '').trim().isEmpty) return null;
+    if (Fahrtplaner.fuer(t.id) != null) return null;
+    // Wer ausdruecklich "Keine" gesagt hat, bekommt kein Versprechen.
+    if (t.travelBeforeOverride == 0 && t.travelAfterOverride == 0) {
+      return null;
+    }
+    final start = beginn(t);
+    if (start == null) return null;
+    final ab = start.subtract(Fahrtplaner.sichtFuer(t.id));
+    return ab.isAfter(jetzt) ? ab : null;
+  }
+
+  /// Woher die geltenden Minuten kommen.
+  static String herkunft(Todo t) {
+    if (Fahrtplaner.fuer(t.id) != null) {
+      final m = Fahrtplaner.mittelFuer(t.id);
+      final womit = m == Fortbewegung.auto ? '' : ' (${m.label})';
+      final p = Fahrtplaner.pufferFuer(t.id);
+      final mitPuffer = p == 0 ? '' : ', mit $p Min Puffer';
+      return 'gerechnet$womit$mitPuffer';
+    }
+    if (t.travelBeforeOverride != null || t.travelAfterOverride != null) {
+      return 'f\u00fcr dieses To-do';
+    }
+    return 'Vorgabe';
+  }
+
+  /// Die ganze Zeile als Text. Reine Rechnung, darum leicht zu pruefen.
+  static String text(Todo roh, {DateTime? jetzt}) {
+    final t = TravelService.resolveTodo(roh);
+    final vor = t.travelMinutesBefore;
+    final nach = t.travelMinutesAfter;
+    if (vor <= 0 && nach <= 0) {
+      final ab = abWann(t, jetzt ?? DateTime.now());
+      if (ab != null) {
+        return 'Wird ab ${FahrzeitZeile._tagUhr(ab)} gerechnet '
+            '(${Fahrtplaner.mittelFuer(t.id).label})';
+      }
+      return 'Keine An-/Abfahrt';
+    }
+    final teile = <String>[
+      if (vor > 0) 'Anfahrt $vor Min',
+      if (nach > 0) 'Abfahrt $nach Min',
+    ];
+    return '${teile.join(' \u00b7 ')} \u2014 ${herkunft(t)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.directions_car_outlined,
+              size: 13, color: AppColors.textSecondary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text(todo),
               style: const TextStyle(
                   color: AppColors.textSecondary, fontSize: 12),
             ),

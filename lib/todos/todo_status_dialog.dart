@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../app_colors.dart';
+import '../week/fahrzeit_zeile.dart';
 import '../week/ort_zeile.dart';
 import '../models/todo.dart';
 import '../services/local_service.dart';
@@ -107,9 +108,11 @@ class _TodoStatusDialogState extends State<TodoStatusDialog> {
                 ),
                 // Nur, wenn ein Ort dransteht: ein To-do ohne Ziel braucht
                 // den Hinweis nicht, dass es keines hat.
-                if ((widget.todo.address ?? '').trim().isNotEmpty)
+                if ((widget.todo.address ?? '').trim().isNotEmpty) ...[
                   OrtZeile(
                       id: widget.todo.id, adresse: widget.todo.address),
+                  FahrzeitZeileTodo(todo: widget.todo),
+                ],
                 WegZeile(id: widget.todo.id),
                 if (_subTasks.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -171,19 +174,12 @@ class _TodoStatusDialogState extends State<TodoStatusDialog> {
     );
   }
 
-  String _timeInfo() {
-    if (widget.todo.scheduledStartHour != null) {
-      final sh = widget.todo.scheduledStartHour!;
-      final sm = widget.todo.scheduledStartMinute ?? 0;
-      final total = sh * 60 + sm + widget.todo.estimatedMinutes;
-      final eh = (total ~/ 60) % 24;
-      final em = total % 60;
-      final start = '${sh.toString().padLeft(2, '0')}:${sm.toString().padLeft(2, '0')}';
-      final end   = '${eh.toString().padLeft(2, '0')}:${em.toString().padLeft(2, '0')}';
-      return '$start – $end  ·  ${widget.todo.estimatedMinutes} Min';
-    }
-    return '${widget.todo.estimatedMinutes} Min geplant';
-  }
+  /// Wann es losgeht - und, wenn gefahren wird, wann man los muss.
+  ///
+  /// Dieselbe Beschriftung wie beim Termin: die Fahrzeit ist dort das
+  /// Erste, was man sehen will, und nicht etwas, das man sich aus Beginn
+  /// minus Anfahrt selbst ausrechnet.
+  String _timeInfo() => FahrzeitZeileTodo.zeitLabel(widget.todo);
 
   /// Die drei Knoepfe, die ohne Nachfrage verschieben.
   static const _schnell = [5, 10, 15];

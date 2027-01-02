@@ -251,6 +251,26 @@ sie; das Blatt zum eigenen Termin rechnete vorher auf Minuten seit
 Mitternacht und schrieb vor einem Termin um 00:10 mit zwanzig Minuten
 Anfahrt „00:10" statt „23:50".
 
+### Dasselbe im Blatt zum To-do (`FahrzeitZeileTodo`)
+
+Gerechnet wurde für ein geplantes To-do mit Adresse schon immer: es steht
+in `Fahrtplaner.kandidaten`, der Wecker zum Losfahren kennt es, und in der
+Woche bekommt es denselben grauen Fahrtbalken. Nur das **Blatt** schwieg
+dazu — dort stand allein „12:45 – 13:00 · 15 Min", und wann man dafür
+losmuss, war die eine Zahl, die niemand sah.
+
+`FahrzeitZeileTodo` in derselben Datei macht daraus dasselbe Bild wie beim
+Termin: `zeitLabel` (Losfahren über, Rückkunft unter dem Zeitraum, die
+Dauer bleibt in der mittleren Zeile) und `text` darunter. Unterschiede:
+
+- Die **Herkunft** kennt nur zwei Stufen, `gerechnet` › `für dieses
+  To-do` › `Vorgabe`: ein To-do hängt an keiner Serie und an keinem
+  fremden Kalender
+- Beide Helfer lösen **selbst** auf (`TravelService.resolveTodo`), denn
+  nicht jede Liste reicht ein aufgelöstes To-do ins Blatt
+- Ohne Adresse und ohne Platz im Tag bleibt der alte Satz stehen
+  („15 Min geplant")
+
 Dasselbe steht jetzt auch **auf dem Sperrbildschirm und in der Meldung**:
 `Zeile.fahrt` („losfahren 17:31, zurück 18:41") hängt in der Meldung
 hinter dem Titel und steht im Widget als kleine zweite Zeile darunter.
